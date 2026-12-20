@@ -3,3 +3,10 @@
 data/ground_truth.csv
 data/*.csv
 data/out_*.json
+node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*

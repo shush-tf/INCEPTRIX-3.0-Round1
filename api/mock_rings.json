@@ -1,0 +1,453 @@
+{
+  "rings": [
+    {
+      "ring_id": "RING_001",
+      "typology": "SCATTER_GATHER",
+      "accounts": [
+        "ACC_101",
+        "ACC_102",
+        "ACC_103",
+        "ACC_104",
+        "ACC_105",
+        "ACC_106",
+        "ACC_107",
+        "ACC_108"
+      ],
+      "banks": ["BANK_A", "BANK_B", "BANK_C", "BANK_D"],
+      "edges": [
+        {
+          "tx_id": "TX_1001",
+          "timestamp_iso": "2026-12-18T09:12:04Z",
+          "sender_id": "ACC_101",
+          "sender_bank": "BANK_A",
+          "receiver_id": "ACC_102",
+          "receiver_bank": "BANK_B",
+          "amount_inr": 62500.0,
+          "rail": "UPI_P2P",
+          "hop_delta_sec": 0
+        },
+        {
+          "tx_id": "TX_1002",
+          "timestamp_iso": "2026-12-18T09:14:22Z",
+          "sender_id": "ACC_101",
+          "sender_bank": "BANK_A",
+          "receiver_id": "ACC_103",
+          "receiver_bank": "BANK_B",
+          "amount_inr": 64000.0,
+          "rail": "IMPS",
+          "hop_delta_sec": 138
+        },
+        {
+          "tx_id": "TX_1003",
+          "timestamp_iso": "2026-12-18T09:16:51Z",
+          "sender_id": "ACC_101",
+          "sender_bank": "BANK_A",
+          "receiver_id": "ACC_104",
+          "receiver_bank": "BANK_C",
+          "amount_inr": 58500.0,
+          "rail": "UPI_P2P",
+          "hop_delta_sec": 149
+        },
+        {
+          "tx_id": "TX_1004",
+          "timestamp_iso": "2026-12-18T09:20:49Z",
+          "sender_id": "ACC_102",
+          "sender_bank": "BANK_B",
+          "receiver_id": "ACC_105",
+          "receiver_bank": "BANK_C",
+          "amount_inr": 60800.0,
+          "rail": "IMPS",
+          "hop_delta_sec": 238
+        },
+        {
+          "tx_id": "TX_1005",
+          "timestamp_iso": "2026-12-18T09:23:47Z",
+          "sender_id": "ACC_103",
+          "sender_bank": "BANK_B",
+          "receiver_id": "ACC_106",
+          "receiver_bank": "BANK_D",
+          "amount_inr": 62200.0,
+          "rail": "UPI_P2P",
+          "hop_delta_sec": 178
+        },
+        {
+          "tx_id": "TX_1006",
+          "timestamp_iso": "2026-12-18T09:28:05Z",
+          "sender_id": "ACC_104",
+          "sender_bank": "BANK_C",
+          "receiver_id": "ACC_106",
+          "receiver_bank": "BANK_D",
+          "amount_inr": 56400.0,
+          "rail": "NEFT",
+          "hop_delta_sec": 258
+        },
+        {
+          "tx_id": "TX_1007",
+          "timestamp_iso": "2026-12-18T09:32:18Z",
+          "sender_id": "ACC_105",
+          "sender_bank": "BANK_C",
+          "receiver_id": "ACC_107",
+          "receiver_bank": "BANK_D",
+          "amount_inr": 59100.0,
+          "rail": "IMPS",
+          "hop_delta_sec": 253
+        },
+        {
+          "tx_id": "TX_1008",
+          "timestamp_iso": "2026-12-18T09:36:40Z",
+          "sender_id": "ACC_106",
+          "sender_bank": "BANK_D",
+          "receiver_id": "ACC_107",
+          "receiver_bank": "BANK_D",
+          "amount_inr": 115200.0,
+          "rail": "IMPS",
+          "hop_delta_sec": 262
+        },
+        {
+          "tx_id": "TX_1009",
+          "timestamp_iso": "2026-12-18T09:42:14Z",
+          "sender_id": "ACC_107",
+          "sender_bank": "BANK_D",
+          "receiver_id": "ACC_108",
+          "receiver_bank": "BANK_A",
+          "amount_inr": 171000.0,
+          "rail": "ATM_CASH",
+          "hop_delta_sec": 334
+        }
+      ],
+      "cycle_flags": [],
+      "community_id": 14
+    },
+    {
+      "ring_id": "RING_002",
+      "typology": "FUNNEL",
+      "accounts": [
+        "ACC_201",
+        "ACC_202",
+        "ACC_203",
+        "ACC_204",
+        "ACC_205",
+        "ACC_206",
+        "ACC_207"
+      ],
+      "banks": ["BANK_A", "BANK_B", "BANK_C"],
+      "edges": [
+        {
+          "tx_id": "TX_2001",
+          "timestamp_iso": "2026-12-18T11:04:10Z",
+          "sender_id": "ACC_201",
+          "sender_bank": "BANK_A",
+          "receiver_id": "ACC_205",
+          "receiver_bank": "BANK_C",
+          "amount_inr": 74000.0,
+          "rail": "UPI_P2P",
+          "hop_delta_sec": 0
+        },
+        {
+          "tx_id": "TX_2002",
+          "timestamp_iso": "2026-12-18T11:06:32Z",
+          "sender_id": "ACC_202",
+          "sender_bank": "BANK_A",
+          "receiver_id": "ACC_205",
+          "receiver_bank": "BANK_C",
+          "amount_inr": 81500.0,
+          "rail": "IMPS",
+          "hop_delta_sec": 142
+        },
+        {
+          "tx_id": "TX_2003",
+          "timestamp_iso": "2026-12-18T11:09:15Z",
+          "sender_id": "ACC_203",
+          "sender_bank": "BANK_B",
+          "receiver_id": "ACC_205",
+          "receiver_bank": "BANK_C",
+          "amount_inr": 68500.0,
+          "rail": "UPI_P2P",
+          "hop_delta_sec": 163
+        },
+        {
+          "tx_id": "TX_2004",
+          "timestamp_iso": "2026-12-18T11:12:48Z",
+          "sender_id": "ACC_204",
+          "sender_bank": "BANK_B",
+          "receiver_id": "ACC_206",
+          "receiver_bank": "BANK_C",
+          "amount_inr": 92000.0,
+          "rail": "IMPS",
+          "hop_delta_sec": 213
+        },
+        {
+          "tx_id": "TX_2005",
+          "timestamp_iso": "2026-12-18T11:16:04Z",
+          "sender_id": "ACC_205",
+          "sender_bank": "BANK_C",
+          "receiver_id": "ACC_206",
+          "receiver_bank": "BANK_C",
+          "amount_inr": 218000.0,
+          "rail": "NEFT",
+          "hop_delta_sec": 196
+        },
+        {
+          "tx_id": "TX_2006",
+          "timestamp_iso": "2026-12-18T11:20:51Z",
+          "sender_id": "ACC_206",
+          "sender_bank": "BANK_C",
+          "receiver_id": "ACC_207",
+          "receiver_bank": "BANK_B",
+          "amount_inr": 304000.0,
+          "rail": "ATM_CASH",
+          "hop_delta_sec": 287
+        }
+      ],
+      "cycle_flags": [],
+      "community_id": 22
+    },
+    {
+      "ring_id": "RING_003",
+      "typology": "CYCLE",
+      "accounts": [
+        "ACC_301",
+        "ACC_302",
+        "ACC_303",
+        "ACC_304",
+        "ACC_305",
+        "ACC_306"
+      ],
+      "banks": ["BANK_A", "BANK_B", "BANK_D", "BANK_E"],
+      "edges": [
+        {
+          "tx_id": "TX_3001",
+          "timestamp_iso": "2026-12-18T14:21:00Z",
+          "sender_id": "ACC_301",
+          "sender_bank": "BANK_A",
+          "receiver_id": "ACC_302",
+          "receiver_bank": "BANK_B",
+          "amount_inr": 98000.0,
+          "rail": "IMPS",
+          "hop_delta_sec": 0
+        },
+        {
+          "tx_id": "TX_3002",
+          "timestamp_iso": "2026-12-18T14:24:12Z",
+          "sender_id": "ACC_302",
+          "sender_bank": "BANK_B",
+          "receiver_id": "ACC_303",
+          "receiver_bank": "BANK_D",
+          "amount_inr": 96500.0,
+          "rail": "UPI_P2P",
+          "hop_delta_sec": 192
+        },
+        {
+          "tx_id": "TX_3003",
+          "timestamp_iso": "2026-12-18T14:27:49Z",
+          "sender_id": "ACC_303",
+          "sender_bank": "BANK_D",
+          "receiver_id": "ACC_304",
+          "receiver_bank": "BANK_E",
+          "amount_inr": 94800.0,
+          "rail": "IMPS",
+          "hop_delta_sec": 217
+        },
+        {
+          "tx_id": "TX_3004",
+          "timestamp_iso": "2026-12-18T14:31:20Z",
+          "sender_id": "ACC_304",
+          "sender_bank": "BANK_E",
+          "receiver_id": "ACC_301",
+          "receiver_bank": "BANK_A",
+          "amount_inr": 92400.0,
+          "rail": "NEFT",
+          "hop_delta_sec": 211
+        },
+        {
+          "tx_id": "TX_3005",
+          "timestamp_iso": "2026-12-18T14:36:05Z",
+          "sender_id": "ACC_301",
+          "sender_bank": "BANK_A",
+          "receiver_id": "ACC_305",
+          "receiver_bank": "BANK_D",
+          "amount_inr": 45000.0,
+          "rail": "UPI_P2P",
+          "hop_delta_sec": 285
+        },
+        {
+          "tx_id": "TX_3006",
+          "timestamp_iso": "2026-12-18T14:40:18Z",
+          "sender_id": "ACC_305",
+          "sender_bank": "BANK_D",
+          "receiver_id": "ACC_306",
+          "receiver_bank": "BANK_E",
+          "amount_inr": 43800.0,
+          "rail": "ATM_CASH",
+          "hop_delta_sec": 253
+        }
+      ],
+      "cycle_flags": [
+        {
+          "cycle_id": "CYC_301_A",
+          "path": ["ACC_301", "ACC_302", "ACC_303", "ACC_304", "ACC_301"],
+          "banks_traversed": ["BANK_A", "BANK_B", "BANK_D", "BANK_E"],
+          "value_conservation_ratio": 0.943,
+          "total_elapsed_sec": 620,
+          "summary": "4-bank causal round-trip loop returning 94.3% of principal in 10m 20s"
+        }
+      ],
+      "community_id": 31
+    },
+    {
+      "ring_id": "RING_004",
+      "typology": "SLEEPER",
+      "accounts": [
+        "ACC_401",
+        "ACC_402",
+        "ACC_403",
+        "ACC_404",
+        "ACC_405"
+      ],
+      "banks": ["BANK_B", "BANK_C", "BANK_E"],
+      "edges": [
+        {
+          "tx_id": "TX_4001",
+          "timestamp_iso": "2026-12-17T22:18:00Z",
+          "sender_id": "ACC_401",
+          "sender_bank": "BANK_B",
+          "receiver_id": "ACC_402",
+          "receiver_bank": "BANK_C",
+          "amount_inr": 88000.0,
+          "rail": "NEFT",
+          "hop_delta_sec": 0
+        },
+        {
+          "tx_id": "TX_4002",
+          "timestamp_iso": "2026-12-18T06:42:15Z",
+          "sender_id": "ACC_402",
+          "sender_bank": "BANK_C",
+          "receiver_id": "ACC_403",
+          "receiver_bank": "BANK_E",
+          "amount_inr": 43500.0,
+          "rail": "UPI_P2P",
+          "hop_delta_sec": 30255
+        },
+        {
+          "tx_id": "TX_4003",
+          "timestamp_iso": "2026-12-18T06:45:10Z",
+          "sender_id": "ACC_402",
+          "sender_bank": "BANK_C",
+          "receiver_id": "ACC_404",
+          "receiver_bank": "BANK_E",
+          "amount_inr": 42800.0,
+          "rail": "UPI_P2P",
+          "hop_delta_sec": 175
+        },
+        {
+          "tx_id": "TX_4004",
+          "timestamp_iso": "2026-12-18T06:51:44Z",
+          "sender_id": "ACC_403",
+          "sender_bank": "BANK_E",
+          "receiver_id": "ACC_405",
+          "receiver_bank": "BANK_B",
+          "amount_inr": 42100.0,
+          "rail": "IMPS",
+          "hop_delta_sec": 394
+        },
+        {
+          "tx_id": "TX_4005",
+          "timestamp_iso": "2026-12-18T06:55:29Z",
+          "sender_id": "ACC_404",
+          "sender_bank": "BANK_E",
+          "receiver_id": "ACC_405",
+          "receiver_bank": "BANK_B",
+          "amount_inr": 41900.0,
+          "rail": "ATM_CASH",
+          "hop_delta_sec": 225
+        }
+      ],
+      "cycle_flags": [],
+      "community_id": 47
+    },
+    {
+      "ring_id": "RING_005",
+      "typology": "LAYERING",
+      "accounts": [
+        "ACC_501",
+        "ACC_502",
+        "ACC_503",
+        "ACC_504",
+        "ACC_505",
+        "ACC_506",
+        "ACC_507"
+      ],
+      "banks": ["BANK_A", "BANK_B", "BANK_C", "BANK_D", "BANK_E"],
+      "edges": [
+        {
+          "tx_id": "TX_5001",
+          "timestamp_iso": "2026-12-18T16:05:12Z",
+          "sender_id": "ACC_501",
+          "sender_bank": "BANK_A",
+          "receiver_id": "ACC_502",
+          "receiver_bank": "BANK_B",
+          "amount_inr": 112000.0,
+          "rail": "IMPS",
+          "hop_delta_sec": 0
+        },
+        {
+          "tx_id": "TX_5002",
+          "timestamp_iso": "2026-12-18T16:08:50Z",
+          "sender_id": "ACC_502",
+          "sender_bank": "BANK_B",
+          "receiver_id": "ACC_503",
+          "receiver_bank": "BANK_C",
+          "amount_inr": 109400.0,
+          "rail": "UPI_P2P",
+          "hop_delta_sec": 218
+        },
+        {
+          "tx_id": "TX_5003",
+          "timestamp_iso": "2026-12-18T16:12:41Z",
+          "sender_id": "ACC_503",
+          "sender_bank": "BANK_C",
+          "receiver_id": "ACC_504",
+          "receiver_bank": "BANK_D",
+          "amount_inr": 106800.0,
+          "rail": "NEFT",
+          "hop_delta_sec": 231
+        },
+        {
+          "tx_id": "TX_5004",
+          "timestamp_iso": "2026-12-18T16:17:04Z",
+          "sender_id": "ACC_504",
+          "sender_bank": "BANK_D",
+          "receiver_id": "ACC_505",
+          "receiver_bank": "BANK_E",
+          "amount_inr": 104200.0,
+          "rail": "IMPS",
+          "hop_delta_sec": 263
+        },
+        {
+          "tx_id": "TX_5005",
+          "timestamp_iso": "2026-12-18T16:21:39Z",
+          "sender_id": "ACC_505",
+          "sender_bank": "BANK_E",
+          "receiver_id": "ACC_506",
+          "receiver_bank": "BANK_A",
+          "amount_inr": 101500.0,
+          "rail": "UPI_P2P",
+          "hop_delta_sec": 275
+        },
+        {
+          "tx_id": "TX_5006",
+          "timestamp_iso": "2026-12-18T16:27:10Z",
+          "sender_id": "ACC_506",
+          "sender_bank": "BANK_A",
+          "receiver_id": "ACC_507",
+          "receiver_bank": "BANK_C",
+          "amount_inr": 98900.0,
+          "rail": "ATM_CASH",
+          "hop_delta_sec": 331
+        }
+      ],
+      "cycle_flags": [],
+      "community_id": 58
+    }
+  ]
+}
