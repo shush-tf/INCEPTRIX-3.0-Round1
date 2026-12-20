@@ -10,9 +10,23 @@ from pathlib import Path
 from typing import Any, Iterable
 
 try:
-    from engine.motifs import detect_all_motifs, parse_iso_timestamp
+    from engine.motifs import (
+        detect_all_motifs,
+        detect_causal_cycles,
+        detect_passthrough_chains,
+        detect_scatter_gather,
+        detect_sleeper_wakeups,
+        parse_iso_timestamp,
+    )
 except ImportError:
-    from motifs import detect_all_motifs, parse_iso_timestamp
+    from motifs import (
+        detect_all_motifs,
+        detect_causal_cycles,
+        detect_passthrough_chains,
+        detect_scatter_gather,
+        detect_sleeper_wakeups,
+        parse_iso_timestamp,
+    )
 
 try:
     import igraph as ig  # type: ignore[import-not-found]
@@ -444,6 +458,57 @@ def _split_with_cpm_stdlib(
     return final_comms
 
 
+def _extract_intact_cycle_communities(
+    comp_nodes: set[str],
+    max_component_size: int,
+    motif_records: list[dict[str, Any]],
+) -> tuple[list[set[str]], set[str]]:
+    """Extract intact CYCLE motif groups so CPM splitting never tears a cycle."""
+    cycle_motifs = [
+        m
+        for m in motif_records
+        if m["typology"] == "CYCLE"
+        and m["accounts"]
+        and m["accounts"].issubset(comp_nodes)
+    ]
+    if not cycle_motifs:
+        return [], set(comp_nodes)
+
+    cycle_nodes: set[str] = set()
+    cycle_adj: dict[str, set[str]] = {}
+    for m in cycle_motifs:
+        accs = sorted(m["accounts"])
+        for acc in accs:
+            cycle_nodes.add(acc)
+            cycle_adj.setdefault(acc, set())
+        anchor = accs[0]
+        for other in accs[1:]:
+            cycle_adj[anchor].add(other)
+            cycle_adj[other].add(anchor)
+
+    extracted: list[set[str]] = []
+    claimed: set[str] = set()
+    for grp in _weakly_connected_components(cycle_nodes, cycle_adj):
+        if len(grp) <= max_component_size:
+            extracted.append(grp)
+            claimed.update(grp)
+        else:
+            # Greedily keep highest-scoring individual cycles intact.
+            grp_cycles = sorted(
+                (m for m in cycle_motifs if m["accounts"].issubset(grp)),
+                key=lambda m: (-m["score"], sorted(m["accounts"])),
+            )
+            for m in grp_cycles:
+                if len(m["accounts"]) <= max_component_size and not (
+                    m["accounts"] & claimed
+                ):
+                    extracted.append(set(m["accounts"]))
+                    claimed.update(m["accounts"])
+
+    remaining = comp_nodes - claimed
+    return extracted, remaining
+
+
 def _split_oversized_component(
     comp_nodes: set[str],
     pair_weights: dict[tuple[str, str], float],
@@ -453,6 +518,32 @@ def _split_oversized_component(
     """Split oversized component with Leiden-CPM if available, else stdlib CPM."""
     if len(comp_nodes) <= max_component_size:
         return [comp_nodes]
+
+    # Protect causal cycles from being severed across CPM sub-communities.
+    preserved_comms, remaining_nodes = _extract_intact_cycle_communities(
+        comp_nodes, max_component_size, motif_records
+    )
+    if preserved_comms:
+        results: list[set[str]] = list(preserved_comms)
+        if remaining_nodes:
+            rem_adj: dict[str, set[str]] = {n: set() for n in remaining_nodes}
+            for (u, v) in pair_weights:
+                if u in remaining_nodes and v in remaining_nodes and u != v:
+                    rem_adj[u].add(v)
+                    rem_adj[v].add(u)
+            for sub in _weakly_connected_components(remaining_nodes, rem_adj):
+                if len(sub) <= max_component_size:
+                    results.append(sub)
+                else:
+                    sub_motifs = [
+                        m for m in motif_records if m["accounts"].issubset(sub)
+                    ]
+                    results.extend(
+                        _split_oversized_component(
+                            sub, pair_weights, max_component_size, sub_motifs
+                        )
+                    )
+        return results
 
     if _HAS_LEIDEN and ig is not None and leidenalg is not None:
         sorted_nodes = sorted(comp_nodes)
@@ -723,18 +814,125 @@ def build_rings_from_transactions(
     telemetry: dict[str, dict[str, Any]] | None = None,
     window_hours: float = 72.0,
     max_component_size: int = 25,
+    step_hours: float | None = None,
 ) -> dict[str, Any]:
-    """Run the in-memory temporal graph engine and return {'rings': [...]}."""
+    """Run the in-memory sliding-window temporal graph engine and return {'rings': [...]}."""
+    completed: list[dict[str, Any]] = []
+    for tx in transactions:
+        if _normalize_status(tx.get("status")) != "COMPLETED":
+            continue
+        edge = _normalize_edge(tx)
+        edge["status"] = "COMPLETED"
+        completed.append(edge)
+
+    if not completed:
+        return {"rings": []}
+
+    completed.sort(key=lambda e: (e["timestamp_sec"], e["tx_id"]))
+
     graph = TemporalMultigraph(window_hours=window_hours)
-    graph.add_transactions(transactions, evict=True)
-    motifs = detect_all_motifs(
-        graph.out_adj,
-        graph.in_adj,
-        graph.get_active_edges(),
-        accounts=accounts,
-        telemetry=telemetry,
-        window_sec=graph.window_sec,
-    )
+    window_sec = graph.window_sec
+    min_ts = completed[0]["timestamp_sec"]
+    max_ts = completed[-1]["timestamp_sec"]
+
+    if (max_ts - min_ts) <= window_sec:
+        for edge in completed:
+            graph.add_transaction(edge, evict=True)
+        motifs = detect_all_motifs(
+            graph.out_adj,
+            graph.in_adj,
+            graph.get_active_edges(),
+            accounts=accounts,
+            telemetry=telemetry,
+            window_sec=window_sec,
+        )
+    else:
+        # Slide the window chronologically across the entire timeline so motifs
+        # earlier than the final window are never evicted before detection.
+        resolved_step_sec = (
+            float(step_hours) * 3600.0
+            if step_hours is not None
+            else max(3600.0, window_sec / 3.0)
+        )
+        if resolved_step_sec <= 0:
+            raise ValueError("step_hours must be positive")
+
+        seen_cycles: dict[tuple[str, ...], dict[str, Any]] = {}
+        seen_sg: dict[tuple[str, tuple[str, ...]], dict[str, Any]] = {}
+        seen_pt: dict[tuple[str, ...], dict[str, Any]] = {}
+
+        idx = 0
+        total = len(completed)
+        cur_end = min_ts + window_sec
+
+        while True:
+            while idx < total and completed[idx]["timestamp_sec"] <= cur_end:
+                graph.add_transaction(completed[idx], evict=False)
+                idx += 1
+            graph.evict_expired(reference_ts=cur_end)
+
+            for cyc in detect_causal_cycles(graph.out_adj, window_sec=window_sec):
+                key = tuple(sorted(e["tx_id"] for e in cyc["edges"]))
+                prev = seen_cycles.get(key)
+                if prev is None or cyc["score"] > prev["score"]:
+                    seen_cycles[key] = cyc
+
+            for sg in detect_scatter_gather(
+                graph.out_adj,
+                graph.in_adj,
+                max_hop_delta_sec=window_sec,
+            ):
+                key = (
+                    sg["typology"],
+                    tuple(sorted(e["tx_id"] for e in sg["edges"])),
+                )
+                prev = seen_sg.get(key)
+                if prev is None or sg["score"] > prev["score"]:
+                    seen_sg[key] = sg
+
+            for pt in detect_passthrough_chains(
+                graph.out_adj,
+                graph.in_adj,
+                max_hop_delta_sec=min(3600.0, window_sec),
+            ):
+                key = tuple(e["tx_id"] for e in pt["edges"])
+                prev = seen_pt.get(key)
+                if prev is None or pt["score"] > prev["score"]:
+                    seen_pt[key] = pt
+
+            if idx >= total:
+                break
+            cur_end = min(max_ts, cur_end + resolved_step_sec)
+
+        sleeper_wakeups = detect_sleeper_wakeups(
+            completed,
+            accounts=accounts,
+            telemetry=telemetry,
+        )
+        motifs = {
+            "cycles": sorted(
+                seen_cycles.values(),
+                key=lambda item: (-item["score"], item["hop_count"], item["flag"]),
+            ),
+            "scatter_gather": sorted(
+                seen_sg.values(),
+                key=lambda item: (
+                    -item["score"],
+                    item["typology"],
+                    tuple(item["accounts"]),
+                ),
+            ),
+            "passthrough_chains": sorted(
+                seen_pt.values(),
+                key=lambda item: (
+                    -item["score"],
+                    -item["hop_count"],
+                    tuple(item["accounts"]),
+                ),
+            ),
+            "sleeper_wakeups": sleeper_wakeups,
+        }
+
     rings = cluster_suspicious_rings(
         motifs,
         max_component_size=max_component_size,

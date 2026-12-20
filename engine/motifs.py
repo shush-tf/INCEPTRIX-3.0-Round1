@@ -204,6 +204,7 @@ def extract_nontrivial_sccs(
 def detect_causal_cycles(
     out_adj: dict[str, list[dict[str, Any]]],
     *,
+    min_hops: int = 3,
     max_hops: int = 5,
     min_ratio: float = 0.70,
     max_ratio: float = 1.05,
@@ -212,7 +213,8 @@ def detect_causal_cycles(
     window_sec: float = _DEFAULT_WINDOW_SEC,
 ) -> list[dict[str, Any]]:
     """Detect time-respecting, value-conserving simple cycles via SCC pruning."""
-    if max_hops < 2 or max_cycles_per_seed <= 0 or window_sec <= 0:
+    min_hops = max(2, int(min_hops))
+    if max_hops < min_hops or max_cycles_per_seed <= 0 or window_sec <= 0:
         return []
 
     total_deg = _compute_total_degrees_from_out(out_adj)
@@ -316,7 +318,7 @@ def detect_causal_cycles(
 
                     hop_count = len(path_tuples) + 1
                     if nxt == seed:
-                        if hop_count < 2 or hop_count > max_hops:
+                        if hop_count < min_hops or hop_count > max_hops:
                             continue
                         cycle_tuples = path_tuples + [(ts, amt, nxt, raw)]
                         tx_key = _min_rotate(
