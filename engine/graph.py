@@ -601,20 +601,44 @@ def _format_output_edge(edge: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _gs_intermediary_and_day(
+    item: dict[str, Any],
+    normalized_edges: list[dict[str, Any]],
+    motif_accounts: set[str],
+) -> tuple[str, int]:
+    intermediaries = item.get("intermediary_accounts") or []
+    intermediary = ""
+    if intermediaries:
+        intermediary = str(intermediaries[0]).strip()
+    if not intermediary and normalized_edges:
+        senders = {e["sender_id"] for e in normalized_edges}
+        receivers = {e["receiver_id"] for e in normalized_edges}
+        overlap = sorted(senders & receivers)
+        if overlap:
+            intermediary = overlap[0]
+    if not intermediary:
+        intermediary = min(motif_accounts)
+
+    if normalized_edges:
+        earliest_ts = min(e["timestamp_sec"] for e in normalized_edges)
+        utc_day = int(earliest_ts // 86400.0)
+    else:
+        utc_day = 0
+    return intermediary, utc_day
+
+
 def cluster_suspicious_rings(
     motifs: dict[str, list[dict[str, Any]]],
     *,
     max_component_size: int = 25,
+    min_ring_score: float = 0.6,
+    max_gs_per_intermediary_per_day: int = 1,
 ) -> list[dict[str, Any]]:
     """Cluster risk-pruned suspicious motif edges into formatted ring dicts."""
     if max_component_size < 2:
         raise ValueError("max_component_size must be >= 2")
 
-    motif_records: list[dict[str, Any]] = []
-    all_nodes: set[str] = set()
-    undirected_adj: dict[str, set[str]] = {}
-    pair_weights: dict[tuple[str, str], float] = {}
-
+    raw_records: list[dict[str, Any]] = []
     seen_buckets: set[str] = set()
     ordered_keys = list(_MOTIF_BUCKET_ORDER) + [
         k for k in motifs.keys() if k not in _MOTIF_BUCKET_ORDER
@@ -650,43 +674,86 @@ def cluster_suspicious_rings(
             if not motif_accounts:
                 continue
 
-            all_nodes.update(motif_accounts)
-            for acc in motif_accounts:
-                undirected_adj.setdefault(acc, set())
+            record: dict[str, Any] = {
+                "typology": typology,
+                "priority": priority,
+                "score": score,
+                "flag": flag,
+                "accounts": motif_accounts,
+                "edges": normalized_edges,
+            }
+            if typology == "GATHER_SCATTER":
+                record["_gs_cap_key"] = _gs_intermediary_and_day(
+                    item, normalized_edges, motif_accounts
+                )
+            raw_records.append(record)
 
-            weight_unit = 1.0 + 0.25 * float(priority)
-            for edge_dict in normalized_edges:
-                u = edge_dict["sender_id"]
-                v = edge_dict["receiver_id"]
-                if u != v:
-                    undirected_adj[u].add(v)
-                    undirected_adj[v].add(u)
-                    pair_key = (u, v) if u < v else (v, u)
-                    pair_weights[pair_key] = pair_weights.get(pair_key, 0.0) + weight_unit
+    if not raw_records:
+        return []
 
-            # Connect motif accounts lacking explicit pairwise edges (if any).
-            if not normalized_edges and len(motif_accounts) > 1:
-                ordered_acc = sorted(motif_accounts)
-                anchor = ordered_acc[0]
-                for other in ordered_acc[1:]:
-                    undirected_adj[anchor].add(other)
-                    undirected_adj[other].add(anchor)
-                    pair_key = (anchor, other) if anchor < other else (other, anchor)
-                    pair_weights[pair_key] = pair_weights.get(pair_key, 0.0) + weight_unit
+    # Cap GATHER_SCATTER motifs per (intermediary, UTC day), keeping highest-scoring.
+    if max_gs_per_intermediary_per_day >= 0:
+        gs_by_key: dict[tuple[str, int], list[dict[str, Any]]] = {}
+        non_gs_records: list[dict[str, Any]] = []
+        for rec in raw_records:
+            if rec["typology"] == "GATHER_SCATTER":
+                gs_by_key.setdefault(rec["_gs_cap_key"], []).append(rec)
+            else:
+                non_gs_records.append(rec)
 
-            motif_records.append(
-                {
-                    "typology": typology,
-                    "priority": priority,
-                    "score": score,
-                    "flag": flag,
-                    "accounts": motif_accounts,
-                    "edges": normalized_edges,
-                }
-            )
+        kept_gs_records: list[dict[str, Any]] = []
+        if max_gs_per_intermediary_per_day > 0:
+            for cap_key in sorted(gs_by_key.keys()):
+                candidates = gs_by_key[cap_key]
+                candidates.sort(
+                    key=lambda r: (
+                        -r["score"],
+                        min((e["timestamp_sec"] for e in r["edges"]), default=0.0),
+                        tuple(sorted(e["tx_id"] for e in r["edges"])),
+                    )
+                )
+                kept_gs_records.extend(
+                    candidates[:max_gs_per_intermediary_per_day]
+                )
+        motif_records = non_gs_records + kept_gs_records
+    else:
+        motif_records = raw_records
 
     if not motif_records:
         return []
+
+    all_nodes: set[str] = set()
+    undirected_adj: dict[str, set[str]] = {}
+    pair_weights: dict[tuple[str, str], float] = {}
+
+    for rec in motif_records:
+        motif_accounts = rec["accounts"]
+        normalized_edges = rec["edges"]
+        priority = rec["priority"]
+
+        all_nodes.update(motif_accounts)
+        for acc in motif_accounts:
+            undirected_adj.setdefault(acc, set())
+
+        weight_unit = 1.0 + 0.25 * float(priority)
+        for edge_dict in normalized_edges:
+            u = edge_dict["sender_id"]
+            v = edge_dict["receiver_id"]
+            if u != v:
+                undirected_adj[u].add(v)
+                undirected_adj[v].add(u)
+                pair_key = (u, v) if u < v else (v, u)
+                pair_weights[pair_key] = pair_weights.get(pair_key, 0.0) + weight_unit
+
+        # Connect motif accounts lacking explicit pairwise edges (if any).
+        if not normalized_edges and len(motif_accounts) > 1:
+            ordered_acc = sorted(motif_accounts)
+            anchor = ordered_acc[0]
+            for other in ordered_acc[1:]:
+                undirected_adj[anchor].add(other)
+                undirected_adj[other].add(anchor)
+                pair_key = (anchor, other) if anchor < other else (other, anchor)
+                pair_weights[pair_key] = pair_weights.get(pair_key, 0.0) + weight_unit
 
     components = _weakly_connected_components(all_nodes, undirected_adj)
     final_communities: list[set[str]] = []
@@ -742,6 +809,14 @@ def cluster_suspicious_rings(
                     cycle_flags.add(motif["flag"])
 
         if not best_edges:
+            continue
+
+        has_protected_motif = (
+            bool(cycle_flags)
+            or "CYCLE" in present_typologies
+            or "SCATTER_GATHER" in present_typologies
+        )
+        if max_score < min_ring_score and not has_protected_motif:
             continue
 
         sorted_edges = sorted(
@@ -893,7 +968,7 @@ def build_rings_from_transactions(
             for pt in detect_passthrough_chains(
                 graph.out_adj,
                 graph.in_adj,
-                max_hop_delta_sec=min(3600.0, window_sec),
+                max_hop_delta_sec=min(6 * 3600.0, window_sec),
             ):
                 key = tuple(e["tx_id"] for e in pt["edges"])
                 prev = seen_pt.get(key)

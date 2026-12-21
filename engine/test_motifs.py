@@ -435,12 +435,70 @@ def test_combined_scenarios_and_schema() -> dict[str, Any]:
     return output
 
 
+def test_negative_precision_guardrails() -> None:
+    base = datetime(2026, 12, 1, 10, 0, 0, tzinfo=timezone.utc)
+
+    # 1. Benign 2-in / 2-out daily account must NOT produce a GATHER_SCATTER motif or ring
+    benign_gs_txs = [
+        _make_tx("TX_BGS_IN1", _iso(base, 0), "BGS_S1", "HDFC", "BGS_MID", "SBI", 12000.0, "UPI_P2P"),
+        _make_tx("TX_BGS_IN2", _iso(base, 600), "BGS_S2", "ICICI", "BGS_MID", "SBI", 15000.0, "UPI_P2P"),
+        _make_tx("TX_BGS_OUT1", _iso(base, 4200), "BGS_MID", "SBI", "BGS_T1", "AXIS", 13000.0, "IMPS"),
+        _make_tx("TX_BGS_OUT2", _iso(base, 4800), "BGS_MID", "SBI", "BGS_T2", "KOTAK", 13500.0, "IMPS"),
+    ]
+    g_bgs = TemporalMultigraph(window_hours=72.0)
+    g_bgs.add_transactions(benign_gs_txs)
+    gs_motifs = [
+        m
+        for m in detect_scatter_gather(g_bgs.out_adj, g_bgs.in_adj)
+        if m["typology"] == "GATHER_SCATTER"
+    ]
+    assert gs_motifs == [], f"Benign 2-in/2-out account falsely triggered GATHER_SCATTER: {gs_motifs}"
+    bgs_out = build_rings_from_transactions(benign_gs_txs, window_hours=72.0)
+    validate_output_schema(bgs_out)
+    assert not any(
+        r["typology"] == "GATHER_SCATTER" for r in bgs_out["rings"]
+    ), f"Benign 2-in/2-out account leaked into GATHER_SCATTER ring: {bgs_out['rings']}"
+
+    # 2. Non-dormant account (active within 14d) with telemetry-only risk must NOT produce SLEEPER_DRAIN
+    active_sl_txs = [
+        _make_tx("TX_ACT_PREV", _iso(base, -2 * 86400), "ACT_PEER", "HDFC", "ACT_ACC", "SBI", 5000.0, "UPI_P2P"),
+        _make_tx("TX_ACT_MICRO", _iso(base, 0), "ACT_ACC", "SBI", "ACT_DST", "AXIS", 100.0, "UPI_P2P"),
+        _make_tx("TX_ACT_DRAIN", _iso(base, 300), "ACT_ACC", "SBI", "ACT_DST", "AXIS", 50000.0, "IMPS"),
+    ]
+    active_accounts = {"ACT_ACC": {"account_id": "ACT_ACC", "open_date": "2026-09-01"}}
+    active_telemetry = {
+        "TX_ACT_MICRO": {"tx_id": "TX_ACT_MICRO", "is_new_beneficiary": True, "session_rat_flag": False},
+        "TX_ACT_DRAIN": {"tx_id": "TX_ACT_DRAIN", "is_new_beneficiary": True, "session_rat_flag": False},
+    }
+    g_act = TemporalMultigraph(window_hours=72.0)
+    g_act.add_transactions(active_sl_txs)
+    act_sleepers = detect_sleeper_wakeups(
+        g_act.get_active_edges(),
+        accounts=active_accounts,
+        telemetry=active_telemetry,
+    )
+    assert act_sleepers == [], f"Non-dormant account with telemetry-only risk falsely triggered SLEEPER_DRAIN: {act_sleepers}"
+    act_out = build_rings_from_transactions(
+        active_sl_txs,
+        accounts=active_accounts,
+        telemetry=active_telemetry,
+        window_hours=72.0,
+    )
+    validate_output_schema(act_out)
+    assert not any(
+        r["typology"] == "SLEEPER_DRAIN" for r in act_out["rings"]
+    ), f"Non-dormant account leaked into SLEEPER_DRAIN ring: {act_out['rings']}"
+
+
 def main() -> None:
     test_sliding_window_and_parallel_edges()
     print("[PASS] Sliding-window eviction, status filtering, and parallel multi-edge preservation")
 
     test_direct_motifs_interfaces()
     print("[PASS] Direct motif interfaces (tight non-causal loop, pass-through chain, sleeper wakeup, detect_all_motifs)")
+
+    test_negative_precision_guardrails()
+    print("[PASS] Negative precision guardrails (benign 2-in/2-out GS & non-dormant telemetry-only sleeper)")
 
     test_static_anti_slop_bans()
     print("[PASS] Static anti-slop ban scan (engine/graph.py & engine/motifs.py)")

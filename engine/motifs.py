@@ -6,7 +6,7 @@ multigraph edge dictionaries without third-party graph dependencies.
 
 from __future__ import annotations
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Iterable
@@ -399,10 +399,16 @@ def detect_scatter_gather(
     min_conservation_ratio: float = 0.70,
     max_conservation_ratio: float = 1.05,
     hub_degree_cap: int = 100,
+    gs_window_sec: float = 6 * 3600,
+    gs_min_branches: int = 3,
+    gs_min_amount_inr: float = 5000.0,
 ) -> list[dict[str, Any]]:
     """Detect 2-hop SCATTER_GATHER and GATHER_SCATTER causal motifs."""
     if min_branches < 1 or max_hop_delta_sec <= 0:
         return []
+
+    gs_enabled = gs_window_sec > 0 and gs_min_branches >= 1
+    gs_eff_window = min(max_hop_delta_sec, gs_window_sec) if gs_enabled else 0.0
 
     total_deg = _compute_total_degrees(out_adj, in_adj)
     all_nodes = sorted(
@@ -473,17 +479,29 @@ def detect_scatter_gather(
                     pair_map[mid] = (quality, t_in, t_out, e_in, e_out)
 
         # Collect GATHER_SCATTER bursts centered at `mid`.
+        if not gs_enabled:
+            continue
+
+        gs_in_edges = [
+            item for item in in_edges if item[1] >= gs_min_amount_inr
+        ]
+        gs_out_edges = [
+            item for item in out_edges if item[1] >= gs_min_amount_inr
+        ]
+        if not gs_in_edges or not gs_out_edges:
+            continue
+
         combined: list[tuple[float, str, float, str, dict[str, Any]]] = []
-        for t_in, w_in, src, e_in in in_edges:
+        for t_in, w_in, src, e_in in gs_in_edges:
             combined.append((t_in, "IN", w_in, src, e_in))
-        for t_out, w_out, dst, e_out in out_edges:
+        for t_out, w_out, dst, e_out in gs_out_edges:
             combined.append((t_out, "OUT", w_out, dst, e_out))
         combined.sort(key=lambda item: (item[0], 0 if item[1] == "IN" else 1, item[4]["tx_id"]))
 
         bursts: list[list[tuple[float, str, float, str, dict[str, Any]]]] = []
         current_burst: list[tuple[float, str, float, str, dict[str, Any]]] = []
         for event in combined:
-            if current_burst and (event[0] - current_burst[-1][0]) > max_hop_delta_sec:
+            if current_burst and (event[0] - current_burst[-1][0]) > gs_eff_window:
                 bursts.append(current_burst)
                 current_burst = [event]
             else:
@@ -502,10 +520,10 @@ def detect_scatter_gather(
             for out_ev in b_out:
                 t_out = out_ev[0]
                 pos = bisect_right(b_in_times, t_out) - 1
-                # Ensure strictly less: t_in < t_out <= t_in + max_hop_delta_sec.
+                # Ensure strictly less: t_in < t_out <= t_in + gs_eff_window.
                 while pos >= 0 and b_in_times[pos] >= t_out:
                     pos -= 1
-                if pos >= 0 and (t_out - b_in_times[pos]) <= max_hop_delta_sec:
+                if pos >= 0 and (t_out - b_in_times[pos]) <= gs_eff_window:
                     valid_out_pairs.append((out_ev, b_in_times[pos]))
 
             if not valid_out_pairs:
@@ -517,7 +535,7 @@ def detect_scatter_gather(
             for in_ev in b_in:
                 t_in = in_ev[0]
                 pos = bisect_right(v_out_times, t_in)
-                if pos < len(v_out_times) and (v_out_times[pos] - t_in) <= max_hop_delta_sec:
+                if pos < len(v_out_times) and (v_out_times[pos] - t_in) <= gs_eff_window:
                     valid_in.append(in_ev)
 
             if not valid_in:
@@ -525,7 +543,7 @@ def detect_scatter_gather(
 
             sources = sorted({ev[3] for ev in valid_in})
             targets = sorted({ev[3] for ev in valid_out})
-            if len(sources) < min_branches or len(targets) < min_branches:
+            if len(sources) < gs_min_branches or len(targets) < gs_min_branches:
                 continue
 
             total_in = sum(ev[2] for ev in valid_in)
@@ -562,7 +580,7 @@ def detect_scatter_gather(
 
             cons_score = max(0.0, 1.0 - min(abs(ratio - 1.0), 0.35) / 0.35)
             avg_delta = sum(deltas) / len(deltas)
-            speed_score = max(0.0, 1.0 - (avg_delta / max(max_hop_delta_sec, 1.0)))
+            speed_score = max(0.0, 1.0 - (avg_delta / max(gs_eff_window, 1.0)))
             branch_bonus = min(1.0, (len(sources) + len(targets) - 2) / 6.0)
             score = round(
                 min(
@@ -637,10 +655,11 @@ def detect_passthrough_chains(
     *,
     min_hops: int = 2,
     max_hops: int = 5,
-    max_hop_delta_sec: float = 3600.0,
+    max_hop_delta_sec: float = 6 * 3600.0,
     min_ratio: float = 0.70,
     max_ratio: float = 1.05,
     hub_degree_cap: int = 100,
+    min_amount_inr: float = 10000.0,
 ) -> list[dict[str, Any]]:
     """Detect rapid causal pass-through chains with value conservation."""
     if min_hops < 1 or max_hops < min_hops or max_hop_delta_sec <= 0:
@@ -659,6 +678,7 @@ def detect_passthrough_chains(
             for e in out_adj.get(u, ())
             if e["receiver_id"] in allowed
             and e["receiver_id"] != u
+            and _edge_amount(e) >= min_amount_inr
             and _edge_amount(e) > 0
         ]
         if prepared:
@@ -674,6 +694,7 @@ def detect_passthrough_chains(
             for e in in_adj.get(v, ())
             if e["sender_id"] in allowed
             and e["sender_id"] != v
+            and _edge_amount(e) >= min_amount_inr
             and _edge_amount(e) > 0
         ]
         if prepared:
@@ -832,9 +853,10 @@ def detect_sleeper_wakeups(
     telemetry: dict[str, dict[str, Any]] | None = None,
     *,
     dormancy_sec: float = 14 * 86400,
-    micro_test_max_inr: float = 1000.0,
+    micro_test_max_inr: float = 100.0,
     drain_min_inr: float = 10000.0,
     drain_window_sec: float = 24 * 3600,
+    min_drain_inflow_ratio: float = 0.50,
 ) -> list[dict[str, Any]]:
     """Detect dormant/sleeper account wakeups with micro-test followed by drain."""
     if not edges or drain_window_sec <= 0:
@@ -842,6 +864,7 @@ def detect_sleeper_wakeups(
 
     all_times_by_acc: dict[str, list[float]] = defaultdict(list)
     out_by_acc: dict[str, list[tuple[float, float, dict[str, Any]]]] = defaultdict(list)
+    in_by_acc: dict[str, list[tuple[float, float, dict[str, Any]]]] = defaultdict(list)
 
     for edge in edges:
         ts = _edge_ts(edge)
@@ -852,18 +875,66 @@ def detect_sleeper_wakeups(
         all_times_by_acc[receiver].append(ts)
         if amt > 0:
             out_by_acc[sender].append((ts, amt, edge))
+            in_by_acc[receiver].append((ts, amt, edge))
 
     for acc in all_times_by_acc:
         all_times_by_acc[acc].sort()
 
+    in_times_by_acc: dict[str, list[float]] = {}
+    in_prefix_by_acc: dict[str, list[float]] = {}
+    for acc, inflows in in_by_acc.items():
+        inflows.sort(key=lambda item: (item[0], item[2]["tx_id"]))
+        times: list[float] = []
+        prefix: list[float] = [0.0]
+        running = 0.0
+        for ts, amt, _raw in inflows:
+            times.append(ts)
+            running += amt
+            prefix.append(running)
+        in_times_by_acc[acc] = times
+        in_prefix_by_acc[acc] = prefix
+
     seen_pairs: set[tuple[str, str]] = set()
     results: list[dict[str, Any]] = []
+
+    def _is_dormant_at(
+        ref_ts: float,
+        act_times: list[float],
+        out_times: list[float],
+        open_ts: float | None,
+        allow_inbound_wakeup_burst: bool,
+    ) -> bool:
+        prev_pos = bisect_left(act_times, ref_ts) - 1
+        if prev_pos >= 0:
+            if (ref_ts - act_times[prev_pos]) >= dormancy_sec:
+                return True
+        elif open_ts is not None and (ref_ts - open_ts) >= dormancy_sec:
+            return True
+
+        if not allow_inbound_wakeup_burst:
+            return False
+
+        # Allow an inbound funding burst within 24h before the micro-test,
+        # provided there was no outbound tx for >= dormancy_sec and no activity
+        # at all for >= dormancy_sec prior to the wakeup burst start.
+        prev_out_pos = bisect_left(out_times, ref_ts) - 1
+        if prev_out_pos >= 0 and (ref_ts - out_times[prev_out_pos]) < dormancy_sec:
+            return False
+        burst_lo = bisect_left(act_times, ref_ts - drain_window_sec)
+        burst_start = act_times[burst_lo] if burst_lo < len(act_times) else ref_ts
+        prev_before_burst = burst_lo - 1
+        if prev_before_burst >= 0:
+            return (burst_start - act_times[prev_before_burst]) >= dormancy_sec
+        return open_ts is not None and (burst_start - open_ts) >= dormancy_sec
 
     for acc in sorted(out_by_acc.keys()):
         out_list = out_by_acc[acc]
         out_list.sort(key=lambda item: (item[0], item[2]["tx_id"]))
         out_times = [item[0] for item in out_list]
         act_times = all_times_by_acc[acc]
+        acc_in_list = in_by_acc.get(acc, ())
+        acc_in_times = in_times_by_acc.get(acc, ())
+        acc_in_prefix = in_prefix_by_acc.get(acc, (0.0,))
 
         open_ts: float | None = None
         if accounts and acc in accounts:
@@ -874,20 +945,27 @@ def detect_sleeper_wakeups(
                 except (ValueError, TypeError):
                     open_ts = None
 
-        for micro_ts, micro_amt, micro_raw in out_list:
-            if micro_amt > micro_test_max_inr:
+        # Candidate micro-tests: outbound micro-tests AND inbound micro-tests
+        # that precede a high-value outbound drain after >= dormancy_sec.
+        micro_candidates: list[tuple[float, float, dict[str, Any], bool]] = []
+        for mts, mamt, mraw in out_list:
+            if mamt <= micro_test_max_inr:
+                micro_candidates.append((mts, mamt, mraw, False))
+        for mts, mamt, mraw in acc_in_list:
+            if mamt <= micro_test_max_inr:
+                micro_candidates.append((mts, mamt, mraw, True))
+        micro_candidates.sort(key=lambda item: (item[0], item[2]["tx_id"]))
+
+        for micro_ts, micro_amt, micro_raw, is_inbound_micro in micro_candidates:
+            is_dormant = _is_dormant_at(
+                micro_ts,
+                act_times,
+                out_times,
+                open_ts,
+                allow_inbound_wakeup_burst=not is_inbound_micro,
+            )
+            if not is_dormant:
                 continue
-
-            # Determine prior dormancy from any earlier transaction or account open date.
-            prev_pos = bisect_right(act_times, micro_ts) - 1
-            while prev_pos >= 0 and act_times[prev_pos] >= micro_ts:
-                prev_pos -= 1
-
-            is_dormant = False
-            if prev_pos >= 0:
-                is_dormant = (micro_ts - act_times[prev_pos]) >= dormancy_sec
-            elif open_ts is not None:
-                is_dormant = (micro_ts - open_ts) >= dormancy_sec
 
             micro_tx_id = micro_raw["tx_id"]
             micro_risky = _has_risky_telemetry(micro_tx_id, telemetry)
@@ -904,11 +982,24 @@ def detect_sleeper_wakeups(
                     break
                 if d_amt < min_drain_amt:
                     continue
+                same_beneficiary = (
+                    (not is_inbound_micro)
+                    and micro_raw["receiver_id"] == d_raw["receiver_id"]
+                )
                 drain_risky = micro_risky or _has_risky_telemetry(
                     d_raw["tx_id"], telemetry
                 )
-                if not (is_dormant or drain_risky):
+                if not (is_dormant and (drain_risky or same_beneficiary)):
                     continue
+                if acc_in_times:
+                    lo = bisect_left(acc_in_times, d_ts - 86400.0)
+                    hi = bisect_right(acc_in_times, d_ts)
+                    prior_24h_inflow = acc_in_prefix[hi] - acc_in_prefix[lo]
+                    if (
+                        prior_24h_inflow > 0.0
+                        and d_amt < min_drain_inflow_ratio * prior_24h_inflow
+                    ):
+                        continue
                 # Prefer highest drain amount, then earliest timestamp.
                 key_amt = d_amt
                 if (
@@ -930,13 +1021,21 @@ def detect_sleeper_wakeups(
             delta_sec = drain_ts - micro_ts
             micro_copy = _copy_edge_with_delta(micro_raw, 0)
             drain_copy = _copy_edge_with_delta(drain_raw, int(round(delta_sec)))
+            motif_edges = [micro_copy, drain_copy]
 
             involved: list[str] = [acc]
-            for receiver in (micro_raw["receiver_id"], drain_raw["receiver_id"]):
-                if receiver not in involved:
-                    involved.append(receiver)
+            for endpoint in (
+                micro_raw["sender_id"],
+                micro_raw["receiver_id"],
+                drain_raw["receiver_id"],
+            ):
+                if endpoint not in involved:
+                    involved.append(endpoint)
 
-            same_beneficiary = micro_raw["receiver_id"] == drain_raw["receiver_id"]
+            same_beneficiary = (
+                (not is_inbound_micro)
+                and micro_raw["receiver_id"] == drain_raw["receiver_id"]
+            )
             speed_score = max(0.0, 1.0 - (delta_sec / max(drain_window_sec, 1.0)))
             score = 0.55
             if is_dormant:
@@ -952,7 +1051,7 @@ def detect_sleeper_wakeups(
                 {
                     "typology": "SLEEPER_DRAIN",
                     "accounts": involved,
-                    "edges": [micro_copy, drain_copy],
+                    "edges": motif_edges,
                     "score": score,
                 }
             )
@@ -981,7 +1080,7 @@ def detect_all_motifs(
         "passthrough_chains": detect_passthrough_chains(
             out_adj,
             in_adj,
-            max_hop_delta_sec=min(3600.0, window_sec),
+            max_hop_delta_sec=min(6 * 3600.0, window_sec),
         ),
         "sleeper_wakeups": detect_sleeper_wakeups(
             edges,
