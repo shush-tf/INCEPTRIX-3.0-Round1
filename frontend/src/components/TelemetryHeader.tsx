@@ -5,20 +5,40 @@ export interface TelemetryHeaderProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   dataSource: 'live' | 'mock';
+  lastSyncIso?: string | null;
   activeRingId: string | null;
   activeTypology?: string | null;
   onNavigateHome: () => void;
+}
+
+function formatLastSyncIST(iso?: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  try {
+    const time = new Intl.DateTimeFormat('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Kolkata',
+    }).format(date);
+    return `Last sync: ${time} IST`;
+  } catch {
+    return null;
+  }
 }
 
 export function TelemetryHeader({
   theme,
   onToggleTheme,
   dataSource,
+  lastSyncIso,
   activeRingId,
   activeTypology,
   onNavigateHome,
 }: TelemetryHeaderProps) {
   const isMock = dataSource === 'mock';
+  const lastSyncLabel = formatLastSyncIST(lastSyncIso);
   const nextThemeLabel = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
 
   return (
@@ -75,8 +95,8 @@ export function TelemetryHeader({
           </nav>
         </div>
 
-        {/* Right: Data Source Badge + Accessible Theme Toggle */}
-        <div className="flex shrink-0 items-center gap-2">
+        {/* Right: Last Sync Timestamp + Accessible Theme Toggle */}
+        <div className="flex shrink-0 items-center gap-3">
           {isMock ? (
             <span
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2.5 py-1 text-xs font-medium text-[var(--warning)]"
@@ -87,17 +107,11 @@ export function TelemetryHeader({
               <span className="sm:hidden">MOCK</span>
             </span>
           ) : (
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 py-1 text-xs font-semibold tracking-wide text-[var(--success)]"
-              title="Reading real outputs from data/out_rings.json and data/out_scores.json."
-            >
-              <span
-                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[var(--success-bar)]"
-                aria-hidden="true"
-              />
-              <span className="hidden sm:inline">LIVE ENGINE DATA</span>
-              <span className="sm:hidden">LIVE</span>
-            </span>
+            lastSyncLabel && (
+              <span className="font-mono-num hidden text-xs text-[var(--text-muted)] sm:inline">
+                {lastSyncLabel}
+              </span>
+            )
           )}
 
           <button

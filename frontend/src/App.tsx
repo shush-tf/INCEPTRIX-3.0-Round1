@@ -32,6 +32,7 @@ export default function App() {
 
   const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
   const [dataSource, setDataSource] = useState<'live' | 'mock'>('live');
+  const [lastSyncIso, setLastSyncIso] = useState<string | null>(null);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [alertsLoading, setAlertsLoading] = useState(true);
   const [alertsError, setAlertsError] = useState<string | null>(null);
@@ -64,6 +65,7 @@ export default function App() {
       const res = await fetchAlerts();
       setAlerts(res.alerts);
       setDataSource(res.data_source);
+      setLastSyncIso(res.generated_at_iso || null);
     } catch (err) {
       setAlertsError(err instanceof Error ? err.message : 'Unable to reach API');
     } finally {
@@ -122,6 +124,7 @@ export default function App() {
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         dataSource={dataSource}
+        lastSyncIso={lastSyncIso}
         activeRingId={activeRingId}
         activeTypology={ringDetail?.typology ?? null}
         onNavigateHome={handleBackToTriage}
