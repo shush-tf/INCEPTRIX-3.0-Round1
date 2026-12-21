@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -98,14 +99,34 @@ def health() -> Dict[str, Any]:
     }
 
 
+def _normalize_typology(value: str) -> str:
+    return re.sub(r"[\s\-]+", "_", value.strip().upper())
+
+
 @app.get("/alerts")
-def get_alerts() -> Dict[str, Any]:
-    """Return ranked alert triage queue sorted descending by risk_score * disputed_flow_inr."""
+def get_alerts(
+    limit: Annotated[Optional[int], Query(ge=1)] = None,
+    min_score: Annotated[Optional[float], Query(ge=0.0, le=1.0)] = None,
+    typology: Annotated[Optional[str], Query()] = None,
+) -> Dict[str, Any]:
+    """Return ranked alert triage queue filtered and sorted descending by risk_score."""
     bundles, data_source = _load_bundles()
+    normalized_typology = (
+        _normalize_typology(typology)
+        if typology is not None and typology.strip()
+        else None
+    )
     alerts: List[Dict[str, Any]] = []
 
     for bundle in bundles:
         m = bundle["ring_metrics"]
+        if min_score is not None and float(m["risk_score"]) < min_score:
+            continue
+        if (
+            normalized_typology is not None
+            and _normalize_typology(str(bundle["typology"])) != normalized_typology
+        ):
+            continue
         alerts.append(
             {
                 "ring_id": bundle["ring_id"],
@@ -123,7 +144,9 @@ def get_alerts() -> Dict[str, Any]:
             }
         )
 
-    alerts.sort(key=lambda item: item["priority_score"], reverse=True)
+    alerts.sort(key=lambda item: (-float(item["risk_score"]), str(item["ring_id"])))
+    if limit is not None:
+        alerts = alerts[:limit]
 
     return {
         "data_source": data_source,
@@ -136,10 +159,12 @@ def get_alerts() -> Dict[str, Any]:
 @app.get("/ring/{ring_id}")
 def get_ring(
     ring_id: str,
-    silo_bank: Optional[str] = Query(
-        default=None,
-        description="Single-Bank Silo Mode: filter strictly to transfers where sender_bank == silo_bank OR receiver_bank == silo_bank.",
-    ),
+    silo_bank: Annotated[
+        Optional[str],
+        Query(
+            description="Single-Bank Silo Mode: filter strictly to transfers where sender_bank == silo_bank OR receiver_bank == silo_bank.",
+        ),
+    ] = None,
 ) -> Dict[str, Any]:
     """Return full merged ring object, optionally projected into Single-Bank Silo Mode."""
     bundle, data_source = _find_bundle(ring_id)
@@ -149,7 +174,7 @@ def get_ring(
     all_accounts: List[Dict[str, Any]] = list(bundle["accounts"])
     total_flow_inr = round(sum(float(e["amount_inr"]) for e in all_edges), 2)
 
-    if silo_bank:
+    if silo_bank and silo_bank.strip():
         target_bank = silo_bank.strip().upper()
         if target_bank not in all_banks:
             raise HTTPException(

@@ -1,10 +1,15 @@
 import type { AlertsResponse, ExportResponse, RingDetail } from '../types';
 
+const configuredApiBase = (import.meta.env.VITE_API_URL as string | undefined)
+  ?.trim()
+  .replace(/\/$/, '');
+
 const API_BASE =
-  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ||
-  (typeof window !== 'undefined'
-    ? `http://${window.location.hostname}:8000`
-    : 'http://localhost:8000');
+  configuredApiBase !== undefined && configuredApiBase !== ''
+    ? configuredApiBase
+    : import.meta.env.DEV
+      ? '/api'
+      : '';
 
 async function requestJSON<T>(path: string): Promise<T> {
   const url = `${API_BASE}${path}`;

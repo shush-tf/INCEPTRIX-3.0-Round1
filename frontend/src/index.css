@@ -16,7 +16,7 @@
 
   --text-primary: #0F172A;
   --text-secondary: #334155;
-  --text-muted: #526075;
+  --text-muted: #475569;
 
   --accent: #1D4ED8;
   --accent-hover: #1E40AF;
@@ -34,12 +34,12 @@
   --danger-solid-hover: #991B1B;
   --danger-solid-text: #FFFFFF;
 
-  --warning: #92400E;
+  --warning: #78350F;
   --warning-bar: #D97706;
-  --warning-bg: #FFFBEB;
-  --warning-border: #FDE68A;
+  --warning-bg: #FEF3C7;
+  --warning-border: #F59E0B;
 
-  --success: #047857;
+  --success: #065F46;
   --success-bar: #059669;
   --success-bg: #ECFDF5;
   --success-border: #A7F3D0;
@@ -67,33 +67,33 @@
 
   --text-primary: #F8FAFC;
   --text-secondary: #CBD5E1;
-  --text-muted: #94A3B8;
+  --text-muted: #A8B7CC;
 
-  --accent: #60A5FA;
-  --accent-hover: #93C5FD;
+  --accent: #93C5FD;
+  --accent-hover: #BFDBFE;
   --accent-solid: #2563EB;
   --accent-solid-hover: #1D4ED8;
   --accent-solid-text: #FFFFFF;
-  --accent-soft: rgba(59, 130, 246, 0.14);
-  --accent-border: rgba(96, 165, 250, 0.35);
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --accent-border: rgba(147, 197, 253, 0.42);
 
   --danger: #FCA5A5;
   --danger-bar: #EF4444;
-  --danger-bg: rgba(239, 68, 68, 0.14);
-  --danger-border: rgba(248, 113, 113, 0.38);
+  --danger-bg: rgba(220, 38, 38, 0.2);
+  --danger-border: rgba(248, 113, 113, 0.44);
   --danger-solid: #DC2626;
   --danger-solid-hover: #B91C1C;
   --danger-solid-text: #FFFFFF;
 
-  --warning: #FCD34D;
+  --warning: #FDE68A;
   --warning-bar: #F59E0B;
-  --warning-bg: rgba(245, 158, 11, 0.14);
-  --warning-border: rgba(251, 191, 36, 0.38);
+  --warning-bg: rgba(217, 119, 6, 0.22);
+  --warning-border: rgba(251, 191, 36, 0.48);
 
   --success: #6EE7B7;
   --success-bar: #10B981;
-  --success-bg: rgba(16, 185, 129, 0.14);
-  --success-border: rgba(52, 211, 153, 0.38);
+  --success-bg: rgba(16, 185, 129, 0.18);
+  --success-border: rgba(52, 211, 153, 0.44);
 
   --neutral-badge-bg: #1E293B;
   --neutral-badge-border: #334155;
@@ -106,6 +106,10 @@
 }
 
 @layer base {
+  html {
+    scroll-padding-top: 4rem;
+  }
+
   html,
   body {
     background-color: var(--bg-canvas);
@@ -118,7 +122,7 @@
     margin: 0;
     padding: 0;
     min-height: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   .font-mono-num {

@@ -190,9 +190,9 @@ export function TriageQueue({
           ? dwells[Math.floor(dwells.length / 2)]
           : (dwells[dwells.length / 2 - 1] + dwells[dwells.length / 2]) / 2;
     const maxRisk = alerts.reduce((mx, a) => Math.max(mx, a.risk_score), 0);
+    const highRiskRings = alerts.filter((a) => a.risk_score >= 0.85).length;
     const cycleRings = alerts.filter((a) => a.cycle_count > 0).length;
-    const largestRing = alerts.reduce((mx, a) => Math.max(mx, a.account_count), 0);
-    return { totalDisputed, activeRings: alerts.length, medianDwell, maxRisk, cycleRings, largestRing };
+    return { totalDisputed, candidateRings: alerts.length, highRiskRings, medianDwell, maxRisk, cycleRings };
   }, [alerts]);
 
   const handleSort = (field: SortField) => {
@@ -294,16 +294,22 @@ export function TriageQueue({
         <div className="card-surface flex flex-col justify-between p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[var(--text-secondary)]">
-              Active mule rings
+              Candidate rings scanned
             </span>
             <GitBranch className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden="true" />
           </div>
           <div className="font-mono-num mt-2 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            {kpis.activeRings.toLocaleString('en-IN')}
+            {kpis.candidateRings.toLocaleString('en-IN')}
           </div>
           <div className="mt-1 text-xs text-[var(--text-muted)]">
-            <span className="font-mono-num">{kpis.cycleRings}</span> with cycles · largest{' '}
-            <span className="font-mono-num">{kpis.largestRing}</span> accts
+            <span className="font-mono-num font-medium text-[var(--text-secondary)]">
+              {kpis.highRiskRings.toLocaleString('en-IN')}
+            </span>{' '}
+            high-risk (≥ 0.85) ·{' '}
+            <span className="font-mono-num font-medium text-[var(--text-secondary)]">
+              {kpis.cycleRings.toLocaleString('en-IN')}
+            </span>{' '}
+            with cycles
           </div>
         </div>
 
@@ -410,7 +416,7 @@ export function TriageQueue({
               className={`pill-toggle ${selectedTypology === 'ALL' ? 'pill-toggle-active' : ''}`}
             >
               <span>All</span>
-              <span className="font-mono-num opacity-80">({alerts.length.toLocaleString('en-IN')})</span>
+              <span className="font-mono-num">({alerts.length.toLocaleString('en-IN')})</span>
             </button>
             {typologyCounts.map(({ typology, count }) => {
               const active = selectedTypology === typology;
@@ -423,7 +429,7 @@ export function TriageQueue({
                   className={`pill-toggle ${active ? 'pill-toggle-active' : ''}`}
                 >
                   <span>{formatTypologyLabel(typology)}</span>
-                  <span className="font-mono-num opacity-80">({count.toLocaleString('en-IN')})</span>
+                  <span className="font-mono-num">({count.toLocaleString('en-IN')})</span>
                 </button>
               );
             })}
@@ -529,17 +535,33 @@ export function TriageQueue({
 
                     <td className="whitespace-nowrap px-4 py-3">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-medium text-[var(--text-primary)]">
-                          {formatTypologyLabel(item.typology)}
-                        </span>
-                        {item.cycle_count > 0 && (
+                        {item.typology === 'CYCLE' ? (
                           <span
-                            className="inline-flex items-center gap-1 rounded border border-[var(--danger-border)] bg-[var(--danger-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--danger)]"
-                            title={`${item.cycle_count} verified round-trip cycle(s)`}
+                            className="inline-flex items-center gap-1 rounded border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2 py-0.5 text-xs font-semibold text-[var(--danger)]"
+                            title={
+                              item.cycle_count > 0
+                                ? `${item.cycle_count} verified round-trip cycle(s)`
+                                : 'Round-trip cycle typology'
+                            }
                           >
-                            <Repeat2 className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
-                            <span>Cycle</span>
+                            <Repeat2 className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                            <span>{formatTypologyLabel(item.typology)}</span>
                           </span>
+                        ) : (
+                          <>
+                            <span className="inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]">
+                              {formatTypologyLabel(item.typology)}
+                            </span>
+                            {item.cycle_count > 0 && (
+                              <span
+                                className="inline-flex items-center gap-1 rounded border border-[var(--danger-border)] bg-[var(--danger-bg)] px-1.5 py-0.5 text-xs font-semibold text-[var(--danger)]"
+                                title={`${item.cycle_count} verified round-trip cycle(s)`}
+                              >
+                                <Repeat2 className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                <span>Cycle</span>
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
                     </td>

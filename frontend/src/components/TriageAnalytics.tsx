@@ -1,7 +1,26 @@
 import { useMemo } from 'react';
 import { BarChart3, IndianRupee, PieChart } from 'lucide-react';
 import type { AlertItem } from '../types';
-import { formatCompactINR, formatINR, formatTypologyLabel } from '../lib/format';
+import { formatINR, formatTypologyLabel } from '../lib/format';
+
+type FlowScale = 'Cr' | 'L' | 'K' | 'INR';
+
+function resolveFlowScale(maxFlow: number): FlowScale {
+  if (maxFlow >= 1e9) return 'Cr';
+  if (maxFlow >= 1e5) return 'L';
+  if (maxFlow >= 1e3) return 'K';
+  return 'INR';
+}
+
+function formatTypologyFlowINR(amount: number, scale: FlowScale): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const sign = safe < 0 ? '-' : '';
+  const absVal = Math.abs(safe);
+  if (scale === 'Cr') return `${sign}₹${(absVal / 1e7).toFixed(2)} Cr`;
+  if (scale === 'L') return `${sign}₹${(absVal / 1e5).toFixed(2)} L`;
+  if (scale === 'K') return `${sign}₹${(absVal / 1e3).toFixed(2)} K`;
+  return formatINR(safe);
+}
 
 export interface TriageAnalyticsProps {
   alerts: AlertItem[];
@@ -36,6 +55,7 @@ export function TriageAnalytics({
     const totalFlow = Math.max(1, alerts.reduce((s, a) => s + a.disputed_flow_inr, 0));
     const maxCount = Math.max(1, ...list.map((i) => i.count));
     const maxFlow = Math.max(1, ...list.map((i) => i.flow));
+    const flowScale = resolveFlowScale(maxFlow);
     return {
       byCount: list,
       byFlow: [...list].sort((a, b) => b.flow - a.flow),
@@ -43,6 +63,7 @@ export function TriageAnalytics({
       totalFlow,
       maxCount,
       maxFlow,
+      flowScale,
     };
   }, [alerts]);
 
@@ -157,7 +178,7 @@ export function TriageAnalytics({
                     {formatTypologyLabel(item.typology)}
                   </span>
                   <span className="font-mono-num shrink-0 text-[var(--text-secondary)]">
-                    {formatCompactINR(item.flow)}{' '}
+                    {formatTypologyFlowINR(item.flow, typologyStats.flowScale)}{' '}
                     <span className="text-[var(--text-muted)]">({sharePct}%)</span>
                   </span>
                 </div>
