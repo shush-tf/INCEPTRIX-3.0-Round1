@@ -310,6 +310,31 @@ cd frontend && npm run typecheck && npm run build
 
 ---
 
+## References & Theoretical Basis
+
+### Graph Architecture, Temporal Motifs & Community Detection
+* **IBM Research — Graph Feature Preprocessor (GFP)** (Blanuša et al., ICAIF 2024): Sliding-window temporal directed multigraph, Scatter-Gather streaming intersection, and proof that GFP + XGBoost beats GNN baselines on AMLWorld — https://arxiv.org/html/2402.08593v2
+* **GARG-AML Against Smurfing** (Deprez et al., 2025/2026): Interpretable 2-hop directed block-density scoring outperforming FlowScope and AutoAudit — https://arxiv.org/abs/2506.04292
+* **Motifs in Temporal Networks** (Paranjape, Benson & Leskovec, WSDM 2017): Exact $\delta$-temporal motif counting framework — https://cs.stanford.edu/people/jure/pubs/motifs-wsdm17.pdf
+* **From Louvain to Leiden** (Traag et al., 2019): Why Louvain's modularity resolution limit fails on small mule rings — https://www.alphaxiv.org/abs/1810.08473
+* **AntiBenford Subgraphs** (Chen & Tsourakakis, KDD 2022): Unsupervised first-digit deviation signal for structured smurfing — https://arxiv.org/pdf/2205.13426
+
+### Risk Propagation, Taint Tracing & Scoring
+* **APATE: Network-Based Fraud Detection** (Van Vlasselaer et al., DSS 2015): Time-decayed, volume-normalized Personalized PageRank (PPR) paradigm — http://www.eliassi.org/papers/vanvlasselaer_dss2015.pdf
+* **Anti-Money Laundering Alert Optimization Using Machine Learning** (Feedzai, Eddin et al., 2021): Graph + multi-window tabular triage reducing false positives by 80% — https://arxiv.org/abs/2112.07508
+* **Probing the Mystery of Cryptocurrency Theft** (Möser / Anderson et al. synthesis, arXiv:1906.05754): Haircut (proportional) and FIFO taint-tracing rules vs. Poison tainting — https://arxiv.org/html/1906.05754v3
+* **Indirect Exposure in KYT** (DigitalCompliance.pro): Worked Haircut vs. FIFO vs. Poison denominator comparison — https://digitalcompliance.pro/blog/en/indirect-exposure-kyt
+* **Provably Powerful Graph Neural Networks for Directed Multigraphs** (Egressy et al., AAAI 2024): Why standard message-passing GNNs fail WL expressivity on directed cycles and multi-edges — https://arxiv.org/abs/2306.11586
+
+### Benchmarks, Visibility Limits & Analyst UX
+* **IBM AMLWorld** (Altman et al., NeurIPS 2023): Multi-bank synthetic AML benchmark & evaluation standards — https://arxiv.org/html/2306.16424v3
+* **AMLGentex** (AI Sweden / Swedbank / Handelsbanken): Open-source configurable AML simulator with Alert Budget K evaluation — https://github.com/aidotse/AMLGentex
+* **BIS Innovation Hub — Project Aurora (2023):** Cross-institutional recall cliff (25% single-bank rules → >50% single-bank ML → ~80% cross-bank) — https://www.bis.org/publications/project-aurora-power-data-technology-and-collaboration-combat-money-laundering-across-institutions-and-borders.pdf
+* **Decluttering Tabular Sequential Graphs to Counter Money Laundering** (Feedzai & Mastercard, IEEE VIS 2026): Why Horizontal Bank Swimlanes beat force-directed hairballs past 15 accounts — https://research.feedzai.com/oshuzuxa/2026/07/IEEEVis_The_Balance_between_Nuance_and_Clarity_Decluttering_Tabular_Sequential_Graphs_to_Counter_Money_Laundering.pdf
+* **RBIH MuleHunter.AI Documentation:** India's production banking mule-detection architecture — https://docs.rbihub.in/mule-hunter
+
+---
+
 ## Team Credits
 
 - **Arnav Verma** — Synthetic Interbank Dataset & Isolated Evaluation Scorecard (`data/generate_data.py`, `eval/scorecard.py`)
