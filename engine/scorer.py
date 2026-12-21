@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 import warnings
 from collections import defaultdict
@@ -44,6 +45,10 @@ LONG_S = 30 * 24 * 3600
 DWELL_WINDOW_S = 72 * 3600
 DWELL_NONE_SEC = DWELL_WINDOW_S           # "no onward debit within 72h"
 DWELL_FRAC = 0.70                         # onward flow must cover 70% of the credit
+RAPID_FORWARD_S = 3600                    # 1h horizon for rapid forwarding to new beneficiaries
+SLEEPER_DORMANCY_DAYS = 14.0              # aligned with engine/motifs.py (14 * 86400)
+MICRO_TEST_MAX_INR = 100.0                # aligned with engine/motifs.py
+MICRO_DRAIN_MIN_INR = 10000.0             # aligned with engine/motifs.py
 VEL_FLOOR_INR = 1000.0
 SEGMENT_FLOOR_INR = {"MERCHANT": 10_000, "CURRENT": 5_000, "SALARY": 3_000, "SAVINGS": 2_000}
 DEFAULT_FLOOR_INR = 2_000
@@ -79,6 +84,7 @@ def inr(x: float) -> str:
 
 VALUE_FMT = {
     "pass_through_ratio": lambda v: f"{v:.0%}",
+    "rapid_new_ben_forward_share": lambda v: f"{v:.0%}",
     "dwell_time_median_sec": fmt_dur,
     "ppr_exposure": lambda v: f"{v:.0%}",
     "taint_share_30d": lambda v: f"{v:.1%}",
@@ -192,15 +198,15 @@ def compute_features(acct: str, cut: int, ix: Index, meta: dict) -> dict:
         f["interarrival_burstiness"] = float((sd - mu) / (sd + mu)) if (sd + mu) > 0 else 0.0
     else:
         f["interarrival_burstiness"] = 0.0
-    win_ev = ev[ev > s0]
-    prior = np.concatenate([i["t"][i["ok"] & (i["t"] <= s0)], o["t"][o["ok"] & (o["t"] <= s0)]])
+    win_ev = ev[ev >= s0]
+    prior = np.concatenate([i["t"][i["ok"] & (i["t"] < s0)], o["t"][o["ok"] & (o["t"] < s0)]])
     gap = 0.0
     if win_ev.size:
         if prior.size:
             gap = float(win_ev.min() - prior.max())
-        elif meta.get("open_epoch") is not None and meta["open_epoch"] < s0:
+        elif meta.get("open_epoch") is not None and meta["open_epoch"] < win_ev.min():
             gap = float(win_ev.min() - meta["open_epoch"])
-    f["dormancy_days"] = min(gap / 86400.0, 365.0)
+    f["dormancy_days"] = min(max(gap, 0.0) / 86400.0, 365.0)
     f["night_share"] = float((((ev + 19800) // 3600) % 24 < 6).mean()) if ev.size else 0.0
 
     # counterparties
@@ -214,6 +220,37 @@ def compute_features(acct: str, cut: int, ix: Index, meta: dict) -> dict:
     else:
         f["repeat_counterparty_ratio_30d"] = 0.0
 
+    # rapid (<= 1h) value-conserving forwarding of recent (72h) credits to new beneficiaries
+    # isolates mule bursts even when camouflaged with benign everyday spending (strictly causal: t <= cut)
+    rapid_fwd_share = 0.0
+    cm_r = (i["t"] > cut - DWELL_WINDOW_S) & i["ok"] & (i["amt"] > 0)
+    if cm_r.any() and ok_o.any():
+        o_ok_t = o["t"][ok_o]
+        o_ok_amt = o["amt"][ok_o]
+        o_ok_cp = o["cp"][ok_o]
+        o_ok_nb = o["nb"][ok_o]
+        is_new_out = (o_ok_nb >= 0.5) | np.array(
+            [cp not in seen for cp in o_ok_cp.tolist()], dtype=bool
+        )
+        if is_new_out.any():
+            nt = o_ok_t[is_new_out]
+            namt = o_ok_amt[is_new_out]
+            ct_r, ca_r = i["t"][cm_r], i["amt"][cm_r]
+            matched_amt = 0.0
+            total_amt = float(ca_r.sum())
+            for t_c, a_c in zip(ct_r, ca_r):
+                lo = int(np.searchsorted(nt, t_c, side="right"))
+                hi = int(np.searchsorted(nt, t_c + RAPID_FORWARD_S, side="right"))
+                if lo < hi:
+                    seg = namt[lo:hi]
+                    if ((seg >= 0.70 * a_c) & (seg <= 1.05 * a_c)).any() or (
+                        0.70 * a_c <= float(seg.sum()) <= 1.05 * a_c
+                    ):
+                        matched_amt += float(a_c)
+            if total_amt > 0:
+                rapid_fwd_share = float(min(matched_amt / total_amt, 1.0))
+    f["rapid_new_ben_forward_share"] = rapid_fwd_share
+
     # velocity vs own baseline
     base_in = float(i["amt"][i["ok"] & (i["t"] > l0) & (i["t"] <= s0)].sum()) / 29.0
     f["velocity_ratio"] = float(min(in24 / max(base_in, VEL_FLOOR_INR), 50.0))
@@ -223,14 +260,27 @@ def compute_features(acct: str, cut: int, ix: Index, meta: dict) -> dict:
     tot30 = float(i["amt"][m30].sum())
     f["p2m_in_share"] = float(i["amt"][m30 & (i["rail"] == "UPI_P2M")].sum() / tot30) if tot30 > 0 else 0.0
 
-    # Rs 1 micro-test followed by a much larger transfer to the same beneficiary
+    # Micro-test (<= Rs 100) followed within 24h by a drain >= max(Rs 10,000, 10x amt),
+    # aligned with engine/motifs.py (outbound same-beneficiary OR inbound micro-test -> outbound drain)
     micro = 0
-    for k in np.nonzero(o["ok"] & (o["amt"] <= 10) & (o["t"] > l0))[0]:
-        big = (o["cp"] == o["cp"][k]) & (o["t"] > o["t"][k]) & (o["t"] <= o["t"][k] + 86400) \
-              & (o["amt"] >= max(1000.0, 100 * o["amt"][k]))
+    for k in np.nonzero(o["ok"] & (o["amt"] > 0) & (o["amt"] <= MICRO_TEST_MAX_INR) & (o["t"] > l0))[0]:
+        thr = max(MICRO_DRAIN_MIN_INR, 10.0 * o["amt"][k])
+        big = (o["ok"] & (o["cp"] == o["cp"][k]) & (o["t"] > o["t"][k])
+               & (o["t"] <= o["t"][k] + 86400) & (o["amt"] >= thr))
         if big.any():
             micro = 1
             break
+    if not micro:
+        for k in np.nonzero(i["ok"] & (i["amt"] > 0) & (i["amt"] <= MICRO_TEST_MAX_INR) & (i["t"] > l0))[0]:
+            # Inbound micro-tests (> Rs 10) require sleeper dormancy to avoid benign small P2P/P2M transfers
+            if i["amt"][k] > 10.0 and f["dormancy_days"] < SLEEPER_DORMANCY_DAYS:
+                continue
+            thr = max(MICRO_DRAIN_MIN_INR, 10.0 * i["amt"][k])
+            big = (o["ok"] & (o["t"] > i["t"][k]) & (o["t"] <= i["t"][k] + 86400)
+                   & (o["amt"] >= thr))
+            if big.any():
+                micro = 1
+                break
     f["micro_test_flag"] = micro
 
     # telemetry (optional enrichment)
@@ -252,10 +302,17 @@ def compute_features(acct: str, cut: int, ix: Index, meta: dict) -> dict:
     return f
 
 
+_ID_SPLIT = re.compile(r"[:,\s]+|->")
+
+
 def _collect_ids(obj, valid: set, found: set):
     if isinstance(obj, str):
         if obj in valid:
             found.add(obj)
+        else:
+            for tok in _ID_SPLIT.split(obj):
+                if tok in valid:
+                    found.add(tok)
     elif isinstance(obj, dict):
         for v in obj.values():
             _collect_ids(v, valid, found)
@@ -316,6 +373,7 @@ SIGNALS = [  # name, reliability, display feature
     ("dwell", 0.85, "dwell_time_median_sec"),
     ("cycle", 0.80, "cycle_count"),
     ("micro_test", 0.70, "micro_test_flag"),
+    ("rapid_new_ben_forward", 0.65, "rapid_new_ben_forward_share"),
     ("scatter_gather", 0.60, "scatter_gather_count"),
     ("device_sharing", 0.60, "device_share_count"),
     ("taint", 0.60, "taint_share_30d"),
@@ -326,8 +384,8 @@ SIGNALS = [  # name, reliability, display feature
     ("velocity_spike", 0.25, "velocity_ratio"),
     ("burstiness", 0.20, "interarrival_burstiness"),
 ]
-BEHAVIOURAL = ("pass_through", "dwell", "cycle", "micro_test", "scatter_gather",
-               "device_sharing", "sleeper_wakeup")
+BEHAVIOURAL = ("pass_through", "dwell", "cycle", "micro_test", "rapid_new_ben_forward",
+               "scatter_gather", "device_sharing", "sleeper_wakeup")
 RELIABILITY = {n: r for n, r, _ in SIGNALS}
 DISPLAY = {n: d for n, _, d in SIGNALS}
 clip = lambda x, lo=0.0, hi=1.0: max(lo, min(hi, x))
@@ -347,8 +405,13 @@ def signal_probs(f: dict) -> Dict[str, float]:
     P["cycle"] = min(1.0, 0.55 + 0.15 * f["cycle_count"]) if f["cycle_count"] > 0 else 0.0
     P["scatter_gather"] = min(1.0, 0.5 + 0.1 * f["scatter_gather_count"]) if f["scatter_gather_count"] > 0 else 0.0
     P["micro_test"] = 1.0 if f["micro_test_flag"] else 0.0
+    P["rapid_new_ben_forward"] = clip((f.get("rapid_new_ben_forward_share", 0.0) - 0.35) / 0.55) * ff
     P["device_sharing"] = clip((f["device_share_count"] - 2) / 3.0)
-    P["sleeper_wakeup"] = 0.7 if (f["dormancy_days"] >= 30 and f["inflow_24h_inr"] > 0) else 0.0
+    P["sleeper_wakeup"] = (
+        0.7 if (f["dormancy_days"] >= SLEEPER_DORMANCY_DAYS
+                and (f["inflow_24h_inr"] > 0 or f["micro_test_flag"]))
+        else 0.0
+    )
     P["rat_session"] = clip(f["rat_session_share"])
     P["new_counterparties"] = clip((f["new_counterparty_share"] - 0.6) / 0.35) if f["in_degree_24h"] >= 3 else 0.0
     P["velocity_spike"] = clip(math.log(max(f["velocity_ratio"], 1.0)) / math.log(30.0))
@@ -371,13 +434,14 @@ def noisy_or(P: Dict[str, float]):
 REASON = {
     "pass_through_ratio": lambda f: f"{f['pass_through_ratio']:.0%} of money received in the last 24h left the account "
                                     f"({inr(f['inflow_24h_inr'])} in, {inr(f['outflow_24h_inr'])} out)",
+    "rapid_new_ben_forward_share": lambda f: f"{f['rapid_new_ben_forward_share']:.0%} of recent inbound volume was forwarded within 1h to new beneficiaries",
     "dwell_time_median_sec": lambda f: f"Funds sat only {fmt_dur(f['dwell_time_median_sec'])} (median) between credit and onward debit",
     "cycle_count": lambda f: f"Member of {int(f['cycle_count'])} time-respecting round-trip cycle(s)",
     "scatter_gather_count": lambda f: f"Intermediary in {int(f['scatter_gather_count'])} scatter-gather / gather-scatter pattern(s)",
     "ppr_exposure": lambda f: f"Network exposure {f['ppr_exposure']:.0%}: closely downstream of ring origins (volume-normalised PageRank)",
     "taint_share_30d": lambda f: f"{f['taint_share_30d']:.1%} of inflow traces to tainted funds ({inr(f['haircut_tainted_inr'])} haircut-tainted)",
     "device_share_count": lambda f: f"Device shared with {int(f['device_share_count']) - 1} other account(s)",
-    "micro_test_flag": lambda f: "Rs 1-style micro-test payment followed by a high-value transfer to the same beneficiary",
+    "micro_test_flag": lambda f: "Micro-test transfer (<= Rs 100) followed within 24h by a high-value drain",
     "rat_session_share": lambda f: f"{f['rat_session_share']:.0%} of recent outgoing sessions flagged remote-access",
     "new_counterparty_share": lambda f: f"{f['new_counterparty_share']:.0%} of senders in the last 24h were first-time counterparties",
     "dormancy_days": lambda f: f"Dormant for {f['dormancy_days']:.0f} days before sudden activity",
@@ -423,15 +487,25 @@ def guardrails(f: dict, score: float, P: Dict[str, float], ctx: dict):
         if score > 0.39:
             score = 0.39
             notes.append("Origin/victim account of a funnel-type ring: capped below MONITOR")
-    # verified-looking merchant with hours of dwell (EOD settlement) and no hard red flag
-    if f["is_merchant"] and not hard and f["dwell_time_median_sec"] >= 3600:
+    # verified-looking merchant with hours of dwell (EOD settlement) and no hard red flag / cycle
+    if f["is_merchant"] and not hard and f["cycle_count"] == 0 and f["dwell_time_median_sec"] >= 3600:
         score *= 0.4
         notes.append("Merchant profile with batch-settlement dwell: score attenuated x0.4")
     # payroll / treasury fan-out: regular, repeat beneficiaries, no hard red flag
-    elif (f["is_salary"] or (f["out_degree_24h"] >= 30 and f["repeat_counterparty_ratio_30d"] >= 0.5
-                             and f["interarrival_burstiness"] <= 0)) and not hard:
+    elif (f["out_degree_24h"] >= 30 and f["repeat_counterparty_ratio_30d"] >= 0.5
+          and f["interarrival_burstiness"] <= 0 and not hard):
         score *= 0.3
         notes.append("Regular fan-out to recurring beneficiaries (payroll-like): score attenuated x0.3")
+    # family / group pooler: mostly repeat counterparties, low new-beneficiary share, no cycles or hard red flags
+    elif (f["repeat_counterparty_ratio_30d"] >= 0.5
+          and f["cycle_count"] == 0
+          and f["new_counterparty_share"] < 0.35
+          and f["new_beneficiary_share"] < 0.5
+          and f["in_degree_24h"] >= 2
+          and (f["inflow_24h_inr"] / max(f["in_degree_24h"], 1)) <= 50_000.0
+          and not hard):
+        score *= 0.45
+        notes.append("Recurring pooled inflows from repeat counterparties (family-pooler-like): score attenuated x0.45")
     # TARGETED_LIEN needs convergence of at least two independent mechanisms
     strong = sum(1 for n, p in P.items() if RELIABILITY[n] * p >= 0.4)
     if score >= 0.85 and strong < 2:
@@ -444,7 +518,7 @@ def guardrails(f: dict, score: float, P: Dict[str, float], ctx: dict):
 # optional supervised path (LightGBM + TreeSHAP)
 # ---------------------------------------------------------------------------
 FEATURE_COLUMNS = [
-    "pass_through_ratio", "dwell_time_median_sec", "n_dwell_valid", "asymmetry", "interarrival_burstiness",
+    "pass_through_ratio", "rapid_new_ben_forward_share", "dwell_time_median_sec", "n_dwell_valid", "asymmetry", "interarrival_burstiness",
     "new_counterparty_share", "repeat_counterparty_ratio_30d", "velocity_ratio", "dormancy_days", "night_share",
     "in_degree_24h", "out_degree_24h", "p2m_in_share", "micro_test_flag", "device_share_count",
     "rat_session_share", "new_beneficiary_share", "is_merchant", "is_salary", "account_age_days",
