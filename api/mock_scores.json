@@ -1,0 +1,556 @@
+{
+  "ring_scores": {
+    "RING_001": {
+      "ring_id": "RING_001",
+      "risk_score": 0.942,
+      "disputed_flow_inr": 709700.0,
+      "median_dwell_time_sec": 238,
+      "max_taint_share": 0.954,
+      "action_band": "FREEZE_RECOMMENDED",
+      "top_shap_reasons": [
+        { "feature": "cross_bank_hop_velocity", "contribution": 0.34, "display_value": "4 banks / 30m" },
+        { "feature": "median_pass_through_dwell", "contribution": 0.28, "display_value": "238 s" },
+        { "feature": "scatter_gather_symmetry", "contribution": 0.22, "display_value": "0.94 ratio" },
+        { "feature": "terminal_atm_cashout_share", "contribution": 0.16, "display_value": "92.4%" },
+        { "feature": "source_account_vintage", "contribution": -0.09, "display_value": "1,480 days" }
+      ],
+      "account_scores": {
+        "ACC_101": {
+          "bank_id": "BANK_A",
+          "role_hint": "VICTIM",
+          "risk_score": 0.16,
+          "haircut_tainted_inr": 0.0,
+          "fifo_tainted_inr": 0.0,
+          "account_balance_inr": 84200.0,
+          "action_band": "CLEAR",
+          "top_shap_reasons": [
+            { "feature": "fan_out_burst_10m", "contribution": 0.21, "display_value": "3 new payees" },
+            { "feature": "account_vintage_days", "contribution": -0.34, "display_value": "1,480 d" },
+            { "feature": "payroll_inflow_regularity", "contribution": -0.25, "display_value": "0.96 score" },
+            { "feature": "device_fingerprint_stable", "contribution": -0.14, "display_value": "412 d same" }
+          ]
+        },
+        "ACC_102": {
+          "bank_id": "BANK_B",
+          "role_hint": "MULE_L1",
+          "risk_score": 0.86,
+          "haircut_tainted_inr": 54800.0,
+          "fifo_tainted_inr": 60800.0,
+          "account_balance_inr": 96400.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "pass_through_dwell_sec", "contribution": 0.33, "display_value": "525 s" },
+            { "feature": "value_conservation_ratio", "contribution": 0.26, "display_value": "0.973" },
+            { "feature": "account_vintage_days", "contribution": 0.17, "display_value": "24 d" },
+            { "feature": "co_mingled_retail_balance", "contribution": -0.11, "display_value": "37.0% clean" }
+          ]
+        },
+        "ACC_103": {
+          "bank_id": "BANK_B",
+          "role_hint": "MULE_L1",
+          "risk_score": 0.84,
+          "haircut_tainted_inr": 56100.0,
+          "fifo_tainted_inr": 62200.0,
+          "account_balance_inr": 78500.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "shared_device_cluster", "contribution": 0.29, "display_value": "3 accounts" },
+            { "feature": "pass_through_dwell_sec", "contribution": 0.27, "display_value": "565 s" },
+            { "feature": "new_beneficiary_ratio", "contribution": 0.19, "display_value": "1.00" },
+            { "feature": "kyc_tier_score", "contribution": -0.08, "display_value": "Full eKYC" }
+          ]
+        },
+        "ACC_104": {
+          "bank_id": "BANK_C",
+          "role_hint": "MULE_L1",
+          "risk_score": 0.78,
+          "haircut_tainted_inr": 44200.0,
+          "fifo_tainted_inr": 56400.0,
+          "account_balance_inr": 148000.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "rail_switch_upi_to_neft", "contribution": 0.26, "display_value": "11m switch" },
+            { "feature": "value_conservation_ratio", "contribution": 0.24, "display_value": "0.964" },
+            { "feature": "merchant_pos_history", "contribution": -0.18, "display_value": "64 legit tx" },
+            { "feature": "co_mingled_clean_share", "contribution": -0.13, "display_value": "70.1% clean" }
+          ]
+        },
+        "ACC_105": {
+          "bank_id": "BANK_C",
+          "role_hint": "MULE_L2",
+          "risk_score": 0.83,
+          "haircut_tainted_inr": 55400.0,
+          "fifo_tainted_inr": 59100.0,
+          "account_balance_inr": 72900.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "cross_bank_relay_degree", "contribution": 0.31, "display_value": "BANK_B -> D" },
+            { "feature": "pass_through_dwell_sec", "contribution": 0.24, "display_value": "689 s" },
+            { "feature": "income_multiple_24h", "contribution": 0.18, "display_value": "5.4x declared" },
+            { "feature": "branch_geo_mismatch", "contribution": 0.12, "display_value": "412 km" }
+          ]
+        },
+        "ACC_106": {
+          "bank_id": "BANK_D",
+          "role_hint": "CONSOLIDATOR",
+          "risk_score": 0.91,
+          "haircut_tainted_inr": 109600.0,
+          "fifo_tainted_inr": 115200.0,
+          "account_balance_inr": 124500.0,
+          "action_band": "FREEZE_RECOMMENDED",
+          "top_shap_reasons": [
+            { "feature": "gather_in_degree_mules", "contribution": 0.36, "display_value": "2 distinct banks" },
+            { "feature": "ppr_taint_propagation", "contribution": 0.29, "display_value": "0.88 PPR" },
+            { "feature": "pass_through_dwell_sec", "contribution": 0.21, "display_value": "515 s" },
+            { "feature": "account_vintage_days", "contribution": 0.15, "display_value": "18 d" }
+          ]
+        },
+        "ACC_107": {
+          "bank_id": "BANK_D",
+          "role_hint": "CONSOLIDATOR",
+          "risk_score": 0.94,
+          "haircut_tainted_inr": 164800.0,
+          "fifo_tainted_inr": 171000.0,
+          "account_balance_inr": 178200.0,
+          "action_band": "FREEZE_RECOMMENDED",
+          "top_shap_reasons": [
+            { "feature": "haircut_taint_share", "contribution": 0.39, "display_value": "92.5% tainted" },
+            { "feature": "terminal_atm_cashout_ratio", "contribution": 0.31, "display_value": "0.98 outflow" },
+            { "feature": "cross_bank_funnel_depth", "contribution": 0.23, "display_value": "4 banks" },
+            { "feature": "account_vintage_days", "contribution": 0.14, "display_value": "11 d" }
+          ]
+        },
+        "ACC_108": {
+          "bank_id": "BANK_A",
+          "role_hint": "CASHOUT",
+          "risk_score": 0.96,
+          "haircut_tainted_inr": 168400.0,
+          "fifo_tainted_inr": 171000.0,
+          "account_balance_inr": 176500.0,
+          "action_band": "FREEZE_RECOMMENDED",
+          "top_shap_reasons": [
+            { "feature": "haircut_taint_share", "contribution": 0.41, "display_value": "95.4% tainted" },
+            { "feature": "off_us_atm_withdrawal_burst", "contribution": 0.34, "display_value": "6 withdrawals / 12m" },
+            { "feature": "mule_network_centrality", "contribution": 0.22, "display_value": "0.91 score" },
+            { "feature": "kyc_velocity_flag", "contribution": 0.13, "display_value": "Zero prior history" }
+          ]
+        }
+      }
+    },
+    "RING_002": {
+      "ring_id": "RING_002",
+      "risk_score": 0.915,
+      "disputed_flow_inr": 838000.0,
+      "median_dwell_time_sec": 196,
+      "max_taint_share": 0.938,
+      "action_band": "FREEZE_RECOMMENDED",
+      "top_shap_reasons": [
+        { "feature": "multi_victim_fan_in_burst", "contribution": 0.38, "display_value": "4 senders / 9m" },
+        { "feature": "aggregator_pass_through", "contribution": 0.29, "display_value": "96.2% swept" },
+        { "feature": "median_pass_through_dwell", "contribution": 0.21, "display_value": "196 s" },
+        { "feature": "cashout_velocity_atm", "contribution": 0.18, "display_value": "₹3.04L in 5m" },
+        { "feature": "bank_c_branch_reputation", "contribution": -0.07, "display_value": "Tier-1 metro" }
+      ],
+      "account_scores": {
+        "ACC_201": {
+          "bank_id": "BANK_A",
+          "role_hint": "VICTIM",
+          "risk_score": 0.14,
+          "haircut_tainted_inr": 0.0,
+          "fifo_tainted_inr": 0.0,
+          "account_balance_inr": 112000.0,
+          "action_band": "CLEAR",
+          "top_shap_reasons": [
+            { "feature": "first_time_high_value_upi", "contribution": 0.18, "display_value": "₹74,000" },
+            { "feature": "account_vintage_days", "contribution": -0.32, "display_value": "2,110 d" },
+            { "feature": "salary_credit_stability", "contribution": -0.24, "display_value": "36 months" }
+          ]
+        },
+        "ACC_202": {
+          "bank_id": "BANK_A",
+          "role_hint": "VICTIM",
+          "risk_score": 0.19,
+          "haircut_tainted_inr": 0.0,
+          "fifo_tainted_inr": 0.0,
+          "account_balance_inr": 94600.0,
+          "action_band": "CLEAR",
+          "top_shap_reasons": [
+            { "feature": "unusual_imps_payee", "contribution": 0.21, "display_value": "New VPA" },
+            { "feature": "account_vintage_days", "contribution": -0.29, "display_value": "1,640 d" },
+            { "feature": "clean_counterparty_ratio", "contribution": -0.22, "display_value": "0.98" }
+          ]
+        },
+        "ACC_203": {
+          "bank_id": "BANK_B",
+          "role_hint": "VICTIM",
+          "risk_score": 0.15,
+          "haircut_tainted_inr": 0.0,
+          "fifo_tainted_inr": 0.0,
+          "account_balance_inr": 63500.0,
+          "action_band": "CLEAR",
+          "top_shap_reasons": [
+            { "feature": "rapid_otp_beneficiary_add", "contribution": 0.19, "display_value": "2m prior" },
+            { "feature": "account_vintage_days", "contribution": -0.31, "display_value": "1,890 d" }
+          ]
+        },
+        "ACC_204": {
+          "bank_id": "BANK_B",
+          "role_hint": "MULE_L1",
+          "risk_score": 0.74,
+          "haircut_tainted_inr": 68400.0,
+          "fifo_tainted_inr": 92000.0,
+          "account_balance_inr": 195000.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "co_mingled_funnel_deposit", "contribution": 0.28, "display_value": "₹92,000 hop" },
+            { "feature": "pass_through_dwell_sec", "contribution": 0.22, "display_value": "213 s" },
+            { "feature": "existing_business_balance", "contribution": -0.21, "display_value": "64.9% clean" }
+          ]
+        },
+        "ACC_205": {
+          "bank_id": "BANK_C",
+          "role_hint": "CONSOLIDATOR",
+          "risk_score": 0.91,
+          "haircut_tainted_inr": 204600.0,
+          "fifo_tainted_inr": 218000.0,
+          "account_balance_inr": 234000.0,
+          "action_band": "FREEZE_RECOMMENDED",
+          "top_shap_reasons": [
+            { "feature": "fan_in_distinct_banks", "contribution": 0.37, "display_value": "3 senders / 5m" },
+            { "feature": "sweep_ratio_neft", "contribution": 0.31, "display_value": "97.3%" },
+            { "feature": "account_vintage_days", "contribution": 0.16, "display_value": "19 d" }
+          ]
+        },
+        "ACC_206": {
+          "bank_id": "BANK_C",
+          "role_hint": "CONSOLIDATOR",
+          "risk_score": 0.93,
+          "haircut_tainted_inr": 288200.0,
+          "fifo_tainted_inr": 304000.0,
+          "account_balance_inr": 318500.0,
+          "action_band": "FREEZE_RECOMMENDED",
+          "top_shap_reasons": [
+            { "feature": "funnel_consolidation_index", "contribution": 0.39, "display_value": "0.95" },
+            { "feature": "haircut_taint_share", "contribution": 0.33, "display_value": "90.5%" },
+            { "feature": "pass_through_dwell_sec", "contribution": 0.24, "display_value": "287 s" }
+          ]
+        },
+        "ACC_207": {
+          "bank_id": "BANK_B",
+          "role_hint": "CASHOUT",
+          "risk_score": 0.95,
+          "haircut_tainted_inr": 294100.0,
+          "fifo_tainted_inr": 304000.0,
+          "account_balance_inr": 313500.0,
+          "action_band": "FREEZE_RECOMMENDED",
+          "top_shap_reasons": [
+            { "feature": "haircut_taint_share", "contribution": 0.42, "display_value": "93.8%" },
+            { "feature": "atm_cashout_velocity", "contribution": 0.34, "display_value": "₹3,04,000" },
+            { "feature": "ppr_taint_propagation", "contribution": 0.21, "display_value": "0.92 PPR" }
+          ]
+        }
+      }
+    },
+    "RING_003": {
+      "ring_id": "RING_003",
+      "risk_score": 0.892,
+      "disputed_flow_inr": 470500.0,
+      "median_dwell_time_sec": 214,
+      "max_taint_share": 0.912,
+      "action_band": "FREEZE_RECOMMENDED",
+      "top_shap_reasons": [
+        { "feature": "causal_round_trip_cycle", "contribution": 0.44, "display_value": "4-bank loop" },
+        { "feature": "cycle_value_conservation", "contribution": 0.31, "display_value": "94.3% retained" },
+        { "feature": "rail_hopping_entropy", "contribution": 0.19, "display_value": "3 rails" },
+        { "feature": "median_pass_through_dwell", "contribution": 0.16, "display_value": "214 s" },
+        { "feature": "account_kyc_completeness", "contribution": -0.09, "display_value": "Verified PAN" }
+      ],
+      "account_scores": {
+        "ACC_301": {
+          "bank_id": "BANK_A",
+          "role_hint": "CYCLE_ORIGIN",
+          "risk_score": 0.89,
+          "haircut_tainted_inr": 86400.0,
+          "fifo_tainted_inr": 92400.0,
+          "account_balance_inr": 146000.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "round_trip_return_match", "contribution": 0.41, "display_value": "94.3% in 10m" },
+            { "feature": "secondary_exit_split", "contribution": 0.24, "display_value": "₹45,000 post-loop" },
+            { "feature": "pre_existing_savings", "contribution": -0.15, "display_value": "40.8% clean" }
+          ]
+        },
+        "ACC_302": {
+          "bank_id": "BANK_B",
+          "role_hint": "MULE_L1",
+          "risk_score": 0.84,
+          "haircut_tainted_inr": 89200.0,
+          "fifo_tainted_inr": 96500.0,
+          "account_balance_inr": 118000.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "cycle_membership_flag", "contribution": 0.35, "display_value": "CYC_301_A" },
+            { "feature": "pass_through_dwell_sec", "contribution": 0.27, "display_value": "192 s" },
+            { "feature": "value_conservation_ratio", "contribution": 0.22, "display_value": "0.985" }
+          ]
+        },
+        "ACC_303": {
+          "bank_id": "BANK_D",
+          "role_hint": "MULE_L2",
+          "risk_score": 0.86,
+          "haircut_tainted_inr": 87900.0,
+          "fifo_tainted_inr": 94800.0,
+          "account_balance_inr": 105400.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "cycle_membership_flag", "contribution": 0.36, "display_value": "CYC_301_A" },
+            { "feature": "pass_through_dwell_sec", "contribution": 0.25, "display_value": "217 s" },
+            { "feature": "rail_switch_upi_to_imps", "contribution": 0.17, "display_value": "3m 37s" }
+          ]
+        },
+        "ACC_304": {
+          "bank_id": "BANK_E",
+          "role_hint": "MULE_L2",
+          "risk_score": 0.88,
+          "haircut_tainted_inr": 86100.0,
+          "fifo_tainted_inr": 92400.0,
+          "account_balance_inr": 98200.0,
+          "action_band": "FREEZE_RECOMMENDED",
+          "top_shap_reasons": [
+            { "feature": "cycle_closure_edge", "contribution": 0.38, "display_value": "BANK_E -> A" },
+            { "feature": "haircut_taint_share", "contribution": 0.29, "display_value": "87.7%" },
+            { "feature": "account_vintage_days", "contribution": 0.16, "display_value": "27 d" }
+          ]
+        },
+        "ACC_305": {
+          "bank_id": "BANK_D",
+          "role_hint": "CONSOLIDATOR",
+          "risk_score": 0.77,
+          "haircut_tainted_inr": 39200.0,
+          "fifo_tainted_inr": 43800.0,
+          "account_balance_inr": 91000.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "post_cycle_drain_hop", "contribution": 0.29, "display_value": "₹45,000" },
+            { "feature": "pass_through_dwell_sec", "contribution": 0.21, "display_value": "253 s" },
+            { "feature": "co_mingled_clean_share", "contribution": -0.17, "display_value": "56.9% clean" }
+          ]
+        },
+        "ACC_306": {
+          "bank_id": "BANK_E",
+          "role_hint": "CASHOUT",
+          "risk_score": 0.91,
+          "haircut_tainted_inr": 42400.0,
+          "fifo_tainted_inr": 43800.0,
+          "account_balance_inr": 46500.0,
+          "action_band": "FREEZE_RECOMMENDED",
+          "top_shap_reasons": [
+            { "feature": "haircut_taint_share", "contribution": 0.37, "display_value": "91.2%" },
+            { "feature": "terminal_atm_cashout", "contribution": 0.31, "display_value": "97.3% swept" },
+            { "feature": "account_vintage_days", "contribution": 0.15, "display_value": "16 d" }
+          ]
+        }
+      }
+    },
+    "RING_005": {
+      "ring_id": "RING_005",
+      "risk_score": 0.864,
+      "disputed_flow_inr": 632800.0,
+      "median_dwell_time_sec": 247,
+      "max_taint_share": 0.896,
+      "action_band": "TARGETED_LIEN",
+      "top_shap_reasons": [
+        { "feature": "five_bank_sequential_depth", "contribution": 0.37, "display_value": "5 banks / 22m" },
+        { "feature": "value_decay_uniformity", "contribution": 0.27, "display_value": "2.4% avg haircut" },
+        { "feature": "rail_switching_sequence", "contribution": 0.22, "display_value": "4 rail changes" },
+        { "feature": "median_pass_through_dwell", "contribution": 0.18, "display_value": "247 s" },
+        { "feature": "no_cycle_detected", "contribution": -0.06, "display_value": "Linear chain" }
+      ],
+      "account_scores": {
+        "ACC_501": {
+          "bank_id": "BANK_A",
+          "role_hint": "VICTIM",
+          "risk_score": 0.21,
+          "haircut_tainted_inr": 0.0,
+          "fifo_tainted_inr": 0.0,
+          "account_balance_inr": 154000.0,
+          "action_band": "CLEAR",
+          "top_shap_reasons": [
+            { "feature": "single_large_imps_out", "contribution": 0.19, "display_value": "₹1,12,000" },
+            { "feature": "account_vintage_days", "contribution": -0.33, "display_value": "1,950 d" }
+          ]
+        },
+        "ACC_502": {
+          "bank_id": "BANK_B",
+          "role_hint": "MULE_L1",
+          "risk_score": 0.81,
+          "haircut_tainted_inr": 94500.0,
+          "fifo_tainted_inr": 109400.0,
+          "account_balance_inr": 162000.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "pass_through_dwell_sec", "contribution": 0.31, "display_value": "218 s" },
+            { "feature": "value_conservation_ratio", "contribution": 0.25, "display_value": "0.977" },
+            { "feature": "co_mingled_clean_share", "contribution": -0.14, "display_value": "41.7% clean" }
+          ]
+        },
+        "ACC_503": {
+          "bank_id": "BANK_C",
+          "role_hint": "MULE_L1",
+          "risk_score": 0.83,
+          "haircut_tainted_inr": 96200.0,
+          "fifo_tainted_inr": 106800.0,
+          "account_balance_inr": 134000.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "rail_switch_upi_to_neft", "contribution": 0.29, "display_value": "3m 51s" },
+            { "feature": "value_conservation_ratio", "contribution": 0.24, "display_value": "0.976" },
+            { "feature": "account_vintage_days", "contribution": 0.16, "display_value": "31 d" }
+          ]
+        },
+        "ACC_504": {
+          "bank_id": "BANK_D",
+          "role_hint": "MULE_L2",
+          "risk_score": 0.85,
+          "haircut_tainted_inr": 95800.0,
+          "fifo_tainted_inr": 104200.0,
+          "account_balance_inr": 128000.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "cross_bank_chain_position", "contribution": 0.32, "display_value": "Hop 4 / 6" },
+            { "feature": "pass_through_dwell_sec", "contribution": 0.23, "display_value": "263 s" },
+            { "feature": "shared_ip_subnet", "contribution": 0.18, "display_value": "3 hops match" }
+          ]
+        },
+        "ACC_505": {
+          "bank_id": "BANK_E",
+          "role_hint": "MULE_L2",
+          "risk_score": 0.84,
+          "haircut_tainted_inr": 92100.0,
+          "fifo_tainted_inr": 101500.0,
+          "account_balance_inr": 141000.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "cross_bank_chain_position", "contribution": 0.31, "display_value": "Hop 5 / 6" },
+            { "feature": "value_conservation_ratio", "contribution": 0.24, "display_value": "0.974" },
+            { "feature": "co_mingled_clean_share", "contribution": -0.12, "display_value": "34.7% clean" }
+          ]
+        },
+        "ACC_506": {
+          "bank_id": "BANK_A",
+          "role_hint": "CONSOLIDATOR",
+          "risk_score": 0.87,
+          "haircut_tainted_inr": 94600.0,
+          "fifo_tainted_inr": 98900.0,
+          "account_balance_inr": 112500.0,
+          "action_band": "FREEZE_RECOMMENDED",
+          "top_shap_reasons": [
+            { "feature": "haircut_taint_share", "contribution": 0.34, "display_value": "84.1%" },
+            { "feature": "pre_cashout_staging", "contribution": 0.27, "display_value": "5m 31s dwell" },
+            { "feature": "account_vintage_days", "contribution": 0.17, "display_value": "21 d" }
+          ]
+        },
+        "ACC_507": {
+          "bank_id": "BANK_C",
+          "role_hint": "CASHOUT",
+          "risk_score": 0.90,
+          "haircut_tainted_inr": 96800.0,
+          "fifo_tainted_inr": 98900.0,
+          "account_balance_inr": 108000.0,
+          "action_band": "FREEZE_RECOMMENDED",
+          "top_shap_reasons": [
+            { "feature": "haircut_taint_share", "contribution": 0.38, "display_value": "89.6%" },
+            { "feature": "terminal_atm_cashout", "contribution": 0.31, "display_value": "₹98,900" },
+            { "feature": "ppr_taint_propagation", "contribution": 0.22, "display_value": "0.86 PPR" }
+          ]
+        }
+      }
+    },
+    "RING_004": {
+      "ring_id": "RING_004",
+      "risk_score": 0.728,
+      "disputed_flow_inr": 258300.0,
+      "median_dwell_time_sec": 309,
+      "max_taint_share": 0.784,
+      "action_band": "ENHANCED_MONITORING",
+      "top_shap_reasons": [
+        { "feature": "dormancy_awakening_zscore", "contribution": 0.35, "display_value": "194 d dormant" },
+        { "feature": "post_sleep_split_velocity", "contribution": 0.26, "display_value": "2 splits / 3m" },
+        { "feature": "early_morning_burst_window", "contribution": 0.18, "display_value": "06:42 UTC" },
+        { "feature": "initial_overnight_dwell", "contribution": -0.14, "display_value": "8h 24m hold" },
+        { "feature": "moderate_ticket_size", "contribution": -0.09, "display_value": "₹88,000 seed" }
+      ],
+      "account_scores": {
+        "ACC_401": {
+          "bank_id": "BANK_B",
+          "role_hint": "VICTIM",
+          "risk_score": 0.22,
+          "haircut_tainted_inr": 0.0,
+          "fifo_tainted_inr": 0.0,
+          "account_balance_inr": 136500.0,
+          "action_band": "CLEAR",
+          "top_shap_reasons": [
+            { "feature": "late_night_neft_origin", "contribution": 0.21, "display_value": "22:18 UTC" },
+            { "feature": "account_vintage_days", "contribution": -0.30, "display_value": "1,320 d" }
+          ]
+        },
+        "ACC_402": {
+          "bank_id": "BANK_C",
+          "role_hint": "SLEEPER_HUB",
+          "risk_score": 0.76,
+          "haircut_tainted_inr": 72400.0,
+          "fifo_tainted_inr": 86300.0,
+          "account_balance_inr": 119000.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "dormancy_awakening_zscore", "contribution": 0.36, "display_value": "194 d idle" },
+            { "feature": "dual_upi_split_symmetry", "contribution": 0.24, "display_value": "49% / 49%" },
+            { "feature": "overnight_hold_attenuation", "contribution": -0.12, "display_value": "8.4 hr dwell" }
+          ]
+        },
+        "ACC_403": {
+          "bank_id": "BANK_E",
+          "role_hint": "MULE_L1",
+          "risk_score": 0.69,
+          "haircut_tainted_inr": 35200.0,
+          "fifo_tainted_inr": 42100.0,
+          "account_balance_inr": 88400.0,
+          "action_band": "ENHANCED_MONITORING",
+          "top_shap_reasons": [
+            { "feature": "dormancy_awakening_zscore", "contribution": 0.28, "display_value": "142 d idle" },
+            { "feature": "pass_through_dwell_sec", "contribution": 0.19, "display_value": "394 s" },
+            { "feature": "co_mingled_clean_share", "contribution": -0.18, "display_value": "60.2% clean" }
+          ]
+        },
+        "ACC_404": {
+          "bank_id": "BANK_E",
+          "role_hint": "MULE_L1",
+          "risk_score": 0.71,
+          "haircut_tainted_inr": 37400.0,
+          "fifo_tainted_inr": 41900.0,
+          "account_balance_inr": 76200.0,
+          "action_band": "ENHANCED_MONITORING",
+          "top_shap_reasons": [
+            { "feature": "pass_through_dwell_sec", "contribution": 0.25, "display_value": "225 s" },
+            { "feature": "shared_branch_pincode", "contribution": 0.20, "display_value": "Match ACC_403" },
+            { "feature": "co_mingled_clean_share", "contribution": -0.15, "display_value": "50.9% clean" }
+          ]
+        },
+        "ACC_405": {
+          "bank_id": "BANK_B",
+          "role_hint": "CASHOUT",
+          "risk_score": 0.81,
+          "haircut_tainted_inr": 74900.0,
+          "fifo_tainted_inr": 84000.0,
+          "account_balance_inr": 95500.0,
+          "action_band": "TARGETED_LIEN",
+          "top_shap_reasons": [
+            { "feature": "haircut_taint_share", "contribution": 0.34, "display_value": "78.4%" },
+            { "feature": "dual_inflow_cashout", "contribution": 0.27, "display_value": "2 mules -> ATM" },
+            { "feature": "pass_through_dwell_sec", "contribution": 0.19, "display_value": "225 s" }
+          ]
+        }
+      }
+    }
+  }
+}
