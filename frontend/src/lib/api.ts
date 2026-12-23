@@ -1,4 +1,10 @@
-import type { AlertsResponse, ExportResponse, RingDetail } from '../types';
+import type {
+  AlertsResponse,
+  ExportResponse,
+  RingDetail,
+  SimulateResponse,
+  SimulateStatusResponse,
+} from '../types';
 
 const configuredApiBase = (import.meta.env.VITE_API_URL as string | undefined)
   ?.trim()
@@ -11,10 +17,14 @@ const API_BASE =
       ? '/api'
       : '';
 
-async function requestJSON<T>(path: string): Promise<T> {
+async function requestJSON<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${API_BASE}${path}`;
   const response = await fetch(url, {
-    headers: { Accept: 'application/json' },
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init?.headers ?? {}),
+    },
   });
   if (!response.ok) {
     let detail = `HTTP ${response.status}`;
@@ -54,4 +64,14 @@ export async function fetchRingDetail(
 
 export async function fetchExportEvidence(ringId: string): Promise<ExportResponse> {
   return requestJSON<ExportResponse>(`/export/${encodeURIComponent(ringId)}`);
+}
+
+export async function fetchSimulationStatus(): Promise<SimulateStatusResponse> {
+  return requestJSON<SimulateStatusResponse>('/simulate/status');
+}
+
+export async function triggerSimulation(seed: number): Promise<SimulateResponse> {
+  return requestJSON<SimulateResponse>(`/simulate?seed=${encodeURIComponent(String(seed))}`, {
+    method: 'POST',
+  });
 }

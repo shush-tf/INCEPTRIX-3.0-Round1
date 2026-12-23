@@ -427,6 +427,97 @@ def synthesize_ring_shap(
     return ranked[:5]
 
 
+_ORIGIN_ROLES = frozenset({"ORIGIN", "SOURCE", "VICTIM", "CYCLE_ORIGIN"})
+_SINK_ROLES = frozenset({"SINK", "CASHOUT"})
+
+
+def _flow_role_tier(
+    account_id: str,
+    role_hint: str,
+    in_deg: int,
+    out_deg: int,
+    cycle_origins: set[str],
+) -> int:
+    """Return flow tier: 0 = Origin/Source, 1 = Relay/Hub, 2 = Sink/Cash-out."""
+    role_upper = role_hint.strip().upper()
+    if role_upper in _ORIGIN_ROLES or account_id in cycle_origins:
+        return 0
+    if role_upper in _SINK_ROLES:
+        return 2
+    if in_deg == 0 and out_deg > 0:
+        return 0
+    if out_deg == 0 and in_deg > 0:
+        return 2
+    return 1
+
+
+def _order_accounts_chronologically(
+    accounts: List[str],
+    sorted_edges: List[Dict[str, Any]],
+    first_seen_map: Dict[str, str],
+    account_scores: Dict[str, Dict[str, Any]],
+    raw_cycle_flags: Any,
+) -> List[str]:
+    """Order accounts left-to-right by first timestamp, breaking ties by role/flow order."""
+    in_deg: Dict[str, int] = {a: 0 for a in accounts}
+    out_deg: Dict[str, int] = {a: 0 for a in accounts}
+    first_send_ts: Dict[str, str] = {}
+    first_recv_ts: Dict[str, str] = {}
+
+    for edge in sorted_edges:
+        ts = str(edge.get("timestamp_iso", ""))
+        s_id = str(edge.get("sender_id", ""))
+        r_id = str(edge.get("receiver_id", ""))
+        if s_id:
+            out_deg[s_id] = out_deg.get(s_id, 0) + 1
+            first_send_ts.setdefault(s_id, ts)
+        if r_id:
+            in_deg[r_id] = in_deg.get(r_id, 0) + 1
+            first_recv_ts.setdefault(r_id, ts)
+
+    # Identify cycle origin(s): first sender of earliest edge in a pure cycle or first node in cycle_flags
+    cycle_origins: set[str] = set()
+    if isinstance(raw_cycle_flags, list):
+        for item in raw_cycle_flags:
+            if isinstance(item, dict):
+                path = item.get("path") or item.get("nodes") or []
+                if isinstance(path, list) and path:
+                    cycle_origins.add(str(path[0]))
+            elif isinstance(item, str):
+                m = _CYCLE_STRING_RE.match(item.strip())
+                if m:
+                    segs = [seg.strip() for seg in m.group("path").split("->") if seg.strip()]
+                    if segs:
+                        cycle_origins.add(segs[0])
+    if not cycle_origins and sorted_edges:
+        has_pure_source = any(in_deg.get(a, 0) == 0 and out_deg.get(a, 0) > 0 for a in accounts)
+        if not has_pure_source:
+            first_sender = str(sorted_edges[0].get("sender_id", ""))
+            if first_sender:
+                cycle_origins.add(first_sender)
+
+    def _sort_key(acc_id: str) -> Tuple[str, int, int, str, str]:
+        first_ts = first_seen_map.get(acc_id, "9999-12-31T23:59:59Z")
+        sc = account_scores.get(acc_id) or {}
+        raw_role = str(sc.get("role_hint") or sc.get("role") or sc.get("ring_role") or "")
+        tier = _flow_role_tier(
+            acc_id,
+            raw_role,
+            in_deg.get(acc_id, 0),
+            out_deg.get(acc_id, 0),
+            cycle_origins,
+        )
+        # If two accounts share the exact same first timestamp (e.g., sender & receiver of T0 edge),
+        # place the sender before the receiver so the edge flows left-to-right.
+        sends_at_first = first_send_ts.get(acc_id) == first_ts
+        recvs_at_first = first_recv_ts.get(acc_id) == first_ts
+        sender_tie = 0 if (sends_at_first and not recvs_at_first) else (1 if sends_at_first else 2)
+        send_ts = first_send_ts.get(acc_id, "9999-12-31T23:59:59Z")
+        return (first_ts, tier, sender_tie, send_ts, acc_id)
+
+    return sorted(accounts, key=_sort_key)
+
+
 def build_normalized_ring_bundle(
     ring: Dict[str, Any],
     score_entry: Dict[str, Any],
@@ -471,9 +562,12 @@ def build_normalized_ring_bundle(
         seen_acc_order, sorted_edges, merged_account_scores
     )
 
-    ordered_account_ids = sorted(
+    ordered_account_ids = _order_accounts_chronologically(
         seen_acc_order,
-        key=lambda acc: (first_seen_map.get(acc, "9999-12-31T23:59:59Z"), acc),
+        sorted_edges,
+        first_seen_map,
+        merged_account_scores,
+        ring.get("cycle_flags"),
     )
 
     banks_set = set(str(b) for b in ring.get("banks", []) if b)

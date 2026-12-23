@@ -124,3 +124,30 @@ export interface ExportResponse {
   narrative_text: string;
   audit_trail_snapshot: Record<string, unknown>;
 }
+
+export type SimulationStage =
+  | 'idle'
+  | 'generating_data'
+  | 'running_pulsegraph'
+  | 'scoring'
+  | 'error'
+  | string;
+
+export interface SimulateStatusResponse {
+  seed: number;
+  running: boolean;
+  stage: SimulationStage;
+  last_run_iso: string | null;
+  last_error: string | null;
+}
+
+export interface SimulateResponse {
+  status: string;
+  seed: number;
+  data_source: 'live' | 'mock';
+  generated_at_iso: string;
+  ring_count: number;
+  high_risk_count: number;
+  cycle_ring_count: number;
+  elapsed_sec: number;
+}

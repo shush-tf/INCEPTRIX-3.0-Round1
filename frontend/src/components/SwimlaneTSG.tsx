@@ -31,7 +31,26 @@ const HEADER_HEIGHT = 48;
 const PADDING_RIGHT = 64;
 const NODE_W = 148;
 const NODE_H = 68;
-const RETURN_GUTTER = 68;
+const RETURN_GUTTER_BASE = 88;
+const RETURN_ROW_STEP = 54;
+
+const ORIGIN_ROLES = new Set(['ORIGIN', 'SOURCE', 'VICTIM', 'CYCLE_ORIGIN']);
+const SINK_ROLES = new Set(['SINK', 'CASHOUT']);
+
+function getFlowRoleTier(
+  accountId: string,
+  roleHint: string,
+  inDeg: number,
+  outDeg: number,
+  cycleOrigins: Set<string>,
+): number {
+  const upper = roleHint.trim().toUpperCase();
+  if (ORIGIN_ROLES.has(upper) || cycleOrigins.has(accountId)) return 0;
+  if (SINK_ROLES.has(upper)) return 2;
+  if (inDeg === 0 && outDeg > 0) return 0;
+  if (outDeg === 0 && inDeg > 0) return 2;
+  return 1;
+}
 
 export function SwimlaneTSG({
   ring,
@@ -52,10 +71,69 @@ export function SwimlaneTSG({
   } | null>(null);
 
   const banks = ring.banks.length > 0 ? ring.banks : ring.all_banks;
-  const sortedAccounts = useMemo(
-    () => [...ring.accounts].sort((a, b) => a.chronological_rank - b.chronological_rank),
-    [ring.accounts],
-  );
+  const sortedAccounts = useMemo(() => {
+    const inDeg = new Map<string, number>();
+    const outDeg = new Map<string, number>();
+    const firstSendTs = new Map<string, string>();
+    const firstRecvTs = new Map<string, string>();
+
+    const chronoEdges = [...ring.edges].sort(
+      (a, b) => a.timestamp_iso.localeCompare(b.timestamp_iso) || a.tx_id.localeCompare(b.tx_id),
+    );
+    for (const e of chronoEdges) {
+      outDeg.set(e.sender_id, (outDeg.get(e.sender_id) ?? 0) + 1);
+      inDeg.set(e.receiver_id, (inDeg.get(e.receiver_id) ?? 0) + 1);
+      if (!firstSendTs.has(e.sender_id)) firstSendTs.set(e.sender_id, e.timestamp_iso);
+      if (!firstRecvTs.has(e.receiver_id)) firstRecvTs.set(e.receiver_id, e.timestamp_iso);
+    }
+
+    const cycleOrigins = new Set<string>();
+    for (const cf of ring.cycle_flags) {
+      if (cf.path && cf.path.length > 0) cycleOrigins.add(cf.path[0]);
+    }
+    if (cycleOrigins.size === 0 && chronoEdges.length > 0) {
+      const hasPureSource = ring.accounts.some(
+        (a) => (inDeg.get(a.account_id) ?? 0) === 0 && (outDeg.get(a.account_id) ?? 0) > 0,
+      );
+      if (!hasPureSource) cycleOrigins.add(chronoEdges[0].sender_id);
+    }
+
+    return [...ring.accounts].sort((a, b) => {
+      const tsCmp = (a.first_seen_iso || '9999').localeCompare(b.first_seen_iso || '9999');
+      if (tsCmp !== 0) return tsCmp;
+
+      const tierA = getFlowRoleTier(
+        a.account_id,
+        a.role_hint,
+        inDeg.get(a.account_id) ?? 0,
+        outDeg.get(a.account_id) ?? 0,
+        cycleOrigins,
+      );
+      const tierB = getFlowRoleTier(
+        b.account_id,
+        b.role_hint,
+        inDeg.get(b.account_id) ?? 0,
+        outDeg.get(b.account_id) ?? 0,
+        cycleOrigins,
+      );
+      if (tierA !== tierB) return tierA - tierB;
+
+      const aSends = firstSendTs.get(a.account_id) === a.first_seen_iso;
+      const aRecvs = firstRecvTs.get(a.account_id) === a.first_seen_iso;
+      const bSends = firstSendTs.get(b.account_id) === b.first_seen_iso;
+      const bRecvs = firstRecvTs.get(b.account_id) === b.first_seen_iso;
+      const aSenderTie = aSends && !aRecvs ? 0 : aSends ? 1 : 2;
+      const bSenderTie = bSends && !bRecvs ? 0 : bSends ? 1 : 2;
+      if (aSenderTie !== bSenderTie) return aSenderTie - bSenderTie;
+
+      const sendCmp = (firstSendTs.get(a.account_id) ?? '9999').localeCompare(
+        firstSendTs.get(b.account_id) ?? '9999',
+      );
+      if (sendCmp !== 0) return sendCmp;
+
+      return a.chronological_rank - b.chronological_rank || a.account_id.localeCompare(b.account_id);
+    });
+  }, [ring.accounts, ring.edges, ring.cycle_flags]);
 
   const colStep = 196;
   const svgWidth = Math.max(
@@ -89,20 +167,73 @@ export function SwimlaneTSG({
     return map;
   }, [banks, sortedAccounts]);
 
-  // Identify return / backward edges so we allocate a clean bottom gutter with zero collisions
-  const returnEdgeIds = useMemo(() => {
-    const set = new Set<string>();
+  // Only style an edge as a red dashed cycle/return arc when it closes back to an earlier
+  // column in an actual cycle OR is explicitly flagged as a cycle closing edge in cycle_flags.
+  const returnEdges = useMemo(() => {
+    const cycleClosingPairs = new Set<string>();
+    const cycleFlagPairs = new Set<string>();
+    for (const cf of ring.cycle_flags) {
+      const path = cf.path ?? [];
+      for (let i = 0; i + 1 < path.length; i += 1) {
+        const pair = `${path[i]}->${path[i + 1]}`;
+        cycleFlagPairs.add(pair);
+        if (i === path.length - 2) {
+          cycleClosingPairs.add(pair);
+        }
+      }
+    }
+
+    // Build adjacency to verify whether a backward edge actually closes a directed cycle
+    const adj = new Map<string, string[]>();
+    for (const e of ring.edges) {
+      const list = adj.get(e.sender_id) ?? [];
+      list.push(e.receiver_id);
+      adj.set(e.sender_id, list);
+    }
+    const canReach = (start: string, target: string): boolean => {
+      const visited = new Set<string>([start]);
+      const queue = [start];
+      while (queue.length > 0) {
+        const curr = queue.shift()!;
+        for (const nxt of adj.get(curr) ?? []) {
+          if (nxt === target) return true;
+          if (!visited.has(nxt)) {
+            visited.add(nxt);
+            queue.push(nxt);
+          }
+        }
+      }
+      return false;
+    };
+
+    const matched: TransactionEdge[] = [];
     for (const edge of ring.edges) {
       const s = nodeCoords.get(edge.sender_id);
       const r = nodeCoords.get(edge.receiver_id);
-      if (s && r && r.cx < s.cx) {
-        set.add(edge.tx_id);
+      if (!s || !r) continue;
+      const pairKey = `${edge.sender_id}->${edge.receiver_id}`;
+      const isClosingBack = r.cx < s.cx;
+      const isFlaggedReturn =
+        cycleClosingPairs.has(pairKey) || (isClosingBack && cycleFlagPairs.has(pairKey));
+      const isTrueCycleReturn = isClosingBack && canReach(edge.receiver_id, edge.sender_id);
+
+      if (isFlaggedReturn || isTrueCycleReturn) {
+        matched.push(edge);
       }
     }
-    return set;
-  }, [ring.edges, nodeCoords]);
+    return matched;
+  }, [ring.edges, ring.cycle_flags, nodeCoords]);
 
-  const svgHeight = lanesBottomY + (returnEdgeIds.size > 0 ? RETURN_GUTTER + 16 : 20);
+  const returnEdgeIds = useMemo(
+    () => new Set(returnEdges.map((e) => e.tx_id)),
+    [returnEdges],
+  );
+
+  const svgHeight =
+    lanesBottomY +
+    (returnEdges.length > 0
+      ? RETURN_GUTTER_BASE + Math.max(0, returnEdges.length - 1) * RETURN_ROW_STEP
+      : 24);
 
   const maxAmount = useMemo(
     () => Math.max(1, ...ring.edges.map((e) => e.amount_inr)),
@@ -412,7 +543,7 @@ export function SwimlaneTSG({
                     selectedAccountId === edge.receiver_id;
                   const isStub = ring.silo_context.active && edge.is_external_stub_edge;
                   const strokeWidth = 1.6 + (edge.amount_inr / maxAmount) * 2;
-                  const useDanger = isSelected || isStub;
+                  const useStubStyle = isStub;
 
                   return (
                     <g
@@ -426,11 +557,11 @@ export function SwimlaneTSG({
                       <path
                         d={d}
                         fill="none"
-                        stroke={useDanger ? 'var(--danger-bar)' : 'var(--accent)'}
-                        strokeWidth={isSelected || isConnectedToSelectedAcc ? strokeWidth + 1 : strokeWidth}
-                        strokeDasharray={isStub ? '6 4' : undefined}
-                        opacity={selectedEdgeId && !isSelected ? 0.3 : 0.88}
-                        markerEnd={useDanger ? 'url(#tsg-arrow-return)' : 'url(#tsg-arrow-forward)'}
+                        stroke={useStubStyle ? 'var(--warning-bar)' : 'var(--accent)'}
+                        strokeWidth={isSelected || isConnectedToSelectedAcc ? strokeWidth + 1.2 : strokeWidth}
+                        strokeDasharray={useStubStyle ? '6 4' : undefined}
+                        opacity={selectedEdgeId && !isSelected ? 0.3 : 0.9}
+                        markerEnd="url(#tsg-arrow-forward)"
                       />
                       <rect
                         x={midX - 42}
@@ -439,14 +570,14 @@ export function SwimlaneTSG({
                         height={36}
                         rx={5}
                         fill="var(--bg-surface)"
-                        stroke={useDanger ? 'var(--danger-border)' : 'var(--border-ui)'}
-                        strokeWidth={1}
+                        stroke={isSelected ? 'var(--accent)' : 'var(--border-ui)'}
+                        strokeWidth={isSelected ? 1.5 : 1}
                       />
                       <text
                         x={midX}
                         y={midY - 4}
                         textAnchor="middle"
-                        fill={useDanger ? 'var(--danger)' : 'var(--text-primary)'}
+                        fill={isSelected ? 'var(--accent)' : 'var(--text-primary)'}
                         fontSize="12"
                         fontFamily="IBM Plex Mono, monospace"
                         fontWeight={600}
@@ -467,31 +598,35 @@ export function SwimlaneTSG({
                   );
                 })}
 
-                {/* Cycle / Return Edges (routed cleanly below bottom lane — ZERO collisions!) */}
-                {ring.edges.map((edge, idx) => {
-                  if (!returnEdgeIds.has(edge.tx_id)) return null;
+                {/* Cycle / Return Edges (routed cleanly below bottom lane — label pill offset below dashed arc) */}
+                {returnEdges.map((edge, returnIdx) => {
                   const s = nodeCoords.get(edge.sender_id);
                   const r = nodeCoords.get(edge.receiver_id);
                   if (!s || !r) return null;
 
-                  const gutterY = lanesBottomY + 26 + ((idx % 2) * 14);
+                  const gutterY = lanesBottomY + 26 + returnIdx * RETURN_ROW_STEP;
                   const startX = s.cx;
                   const startY = s.y + NODE_H;
                   const endX = r.cx;
                   const endY = r.y + NODE_H;
                   const midX = (startX + endX) / 2;
+                  const dir = endX < startX ? -1 : 1;
 
                   // Smooth rounded return path dropping to bottom gutter and returning upward
-                  const d = `M ${startX} ${startY} L ${startX} ${gutterY - 10} Q ${startX} ${gutterY} ${startX - 10} ${gutterY} L ${endX + 10} ${gutterY} Q ${endX} ${gutterY} ${endX} ${gutterY - 10} L ${endX} ${endY + 3}`;
+                  const d = `M ${startX} ${startY} L ${startX} ${gutterY - 10} Q ${startX} ${gutterY} ${startX + dir * 10} ${gutterY} L ${endX - dir * 10} ${gutterY} Q ${endX} ${gutterY} ${endX} ${gutterY - 10} L ${endX} ${endY + 3}`;
 
                   const isSelected = selectedEdgeId === edge.tx_id;
+                  const labelText = `↺ ${formatCompactINR(edge.amount_inr)} · ${formatDwell(edge.hop_delta_sec, { showPlus: true })}`;
+                  const pillW = Math.max(168, labelText.length * 7.8 + 26);
+                  const pillH = 28;
+                  const pillY = gutterY + 9;
 
                   return (
                     <g
                       key={edge.tx_id}
                       className="cursor-pointer"
                       onClick={() => onSelectEdge(edge.tx_id)}
-                      onMouseEnter={() => setHoveredEdge({ edge, x: midX, y: gutterY - 8 })}
+                      onMouseEnter={() => setHoveredEdge({ edge, x: midX, y: gutterY - 6 })}
                       onMouseLeave={() => setHoveredEdge(null)}
                     >
                       <path d={d} fill="none" stroke="transparent" strokeWidth={18} />
@@ -503,26 +638,35 @@ export function SwimlaneTSG({
                         strokeDasharray="6 4"
                         markerEnd="url(#tsg-arrow-return)"
                       />
+                      {/* Opaque surface backing + tinted pill positioned cleanly below the dashed line */}
                       <rect
-                        x={midX - 88}
-                        y={gutterY - 14}
-                        width={176}
-                        height={28}
-                        rx={5}
+                        x={midX - pillW / 2}
+                        y={pillY}
+                        width={pillW}
+                        height={pillH}
+                        rx={14}
+                        fill="var(--bg-surface)"
+                      />
+                      <rect
+                        x={midX - pillW / 2}
+                        y={pillY}
+                        width={pillW}
+                        height={pillH}
+                        rx={14}
                         fill="var(--danger-bg)"
                         stroke="var(--danger-border)"
-                        strokeWidth={1}
+                        strokeWidth={isSelected ? 1.5 : 1}
                       />
                       <text
                         x={midX}
-                        y={gutterY + 4}
+                        y={pillY + 18}
                         textAnchor="middle"
                         fill="var(--danger)"
                         fontSize="12"
                         fontFamily="IBM Plex Mono, monospace"
                         fontWeight={600}
                       >
-                        ↺ {formatCompactINR(edge.amount_inr)} · {formatDwell(edge.hop_delta_sec, { showPlus: true })}
+                        {labelText}
                       </text>
                     </g>
                   );

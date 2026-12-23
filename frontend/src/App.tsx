@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AlertItem, RingDetail, ThemeMode } from './types';
-import { fetchAlerts, fetchRingDetail } from './lib/api';
+import type { AlertItem, RingDetail, SimulateResponse, ThemeMode } from './types';
+import { fetchAlerts, fetchRingDetail, fetchSimulationStatus } from './lib/api';
 import { useViewportProfile } from './lib/useViewportProfile';
 import { TelemetryHeader } from './components/TelemetryHeader';
 import { TriageQueue } from './components/TriageQueue';
@@ -33,6 +33,8 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
   const [dataSource, setDataSource] = useState<'live' | 'mock'>('live');
   const [lastSyncIso, setLastSyncIso] = useState<string | null>(null);
+  const [currentSeed, setCurrentSeed] = useState<number>(42);
+  const [refreshNonce, setRefreshNonce] = useState<number>(0);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [alertsLoading, setAlertsLoading] = useState(true);
   const [alertsError, setAlertsError] = useState<string | null>(null);
@@ -75,6 +77,13 @@ export default function App() {
 
   useEffect(() => {
     void loadAlerts();
+    fetchSimulationStatus()
+      .then((status) => {
+        if (typeof status.seed === 'number') setCurrentSeed(status.seed);
+      })
+      .catch(() => {
+        // ignore if status endpoint unavailable
+      });
   }, [loadAlerts]);
 
   useEffect(() => {
@@ -104,7 +113,39 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeRingId, siloBank]);
+  }, [activeRingId, siloBank, refreshNonce]);
+
+  const handleSimulationComplete = useCallback(
+    async (result: SimulateResponse) => {
+      setCurrentSeed(result.seed);
+      setDataSource(result.data_source);
+      setLastSyncIso(result.generated_at_iso);
+      setAlertsLoading(true);
+      setAlertsError(null);
+      try {
+        const res = await fetchAlerts();
+        setAlerts(res.alerts);
+        setDataSource(res.data_source);
+        setLastSyncIso(res.generated_at_iso || result.generated_at_iso);
+        if (activeRingId) {
+          const stillExists = res.alerts.some((a) => a.ring_id === activeRingId);
+          if (stillExists) {
+            setSiloBank(null);
+            setRefreshNonce((n) => n + 1);
+          } else {
+            setActiveRingId(null);
+            setSiloBank(null);
+            setRingDetail(null);
+          }
+        }
+      } catch (err) {
+        setAlertsError(err instanceof Error ? err.message : 'Unable to reach API');
+      } finally {
+        setAlertsLoading(false);
+      }
+    },
+    [activeRingId],
+  );
 
   const handleOpenRing = useCallback((ringId: string) => {
     setSiloBank(null);
@@ -125,6 +166,8 @@ export default function App() {
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         dataSource={dataSource}
         lastSyncIso={lastSyncIso}
+        currentSeed={currentSeed}
+        onSimulationComplete={(res) => void handleSimulationComplete(res)}
         activeRingId={activeRingId}
         activeTypology={ringDetail?.typology ?? null}
         onNavigateHome={handleBackToTriage}

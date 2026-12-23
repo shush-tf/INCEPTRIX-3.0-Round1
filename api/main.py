@@ -9,9 +9,12 @@ Endpoints:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
+import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional
@@ -29,6 +32,15 @@ except ImportError:
 API_DIR = Path(__file__).resolve().parent
 ROOT_DIR = API_DIR.parent
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
+
+_SIMULATE_LOCK = asyncio.Lock()
+_SIMULATE_STATE: Dict[str, Any] = {
+    "seed": 42,
+    "running": False,
+    "stage": "idle",
+    "last_run_iso": None,
+    "last_error": None,
+}
 
 app = FastAPI(
     title="FT-04 Interbank Forensic Ledger API",
@@ -464,6 +476,109 @@ def export_ring(ring_id: str) -> Dict[str, Any]:
         "narrative_text": narrative_text,
         "audit_trail_snapshot": audit_trail_snapshot,
     }
+
+
+async def _run_pipeline_step(stage: str, cmd: List[str]) -> None:
+    """Execute one pipeline step asynchronously without blocking the event loop."""
+    _SIMULATE_STATE["stage"] = stage
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        cwd=str(ROOT_DIR),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout_bytes, stderr_bytes = await proc.communicate()
+    if proc.returncode != 0:
+        err_tail = (stderr_bytes or stdout_bytes).decode("utf-8", errors="replace").strip()[-600:]
+        raise RuntimeError(f"Step '{stage}' failed (exit {proc.returncode}): {err_tail}")
+
+
+@app.get("/simulate/status")
+def simulate_status() -> Dict[str, Any]:
+    """Return current seed and simulation progress state."""
+    return {
+        "seed": _SIMULATE_STATE["seed"],
+        "running": _SIMULATE_STATE["running"],
+        "stage": _SIMULATE_STATE["stage"],
+        "last_run_iso": _SIMULATE_STATE["last_run_iso"] or get_dataset_last_modified_iso(),
+        "last_error": _SIMULATE_STATE["last_error"],
+    }
+
+
+@app.post("/simulate")
+async def simulate_dataset(
+    seed: Annotated[
+        int,
+        Query(
+            ge=0,
+            le=2_147_483_647,
+            description="Deterministic random seed passed to data/generate_data.py.",
+        ),
+    ] = 42,
+) -> Dict[str, Any]:
+    """Regenerate synthetic dataset with --seed and re-run PulseGraph + ClearScore."""
+    if _SIMULATE_LOCK.locked():
+        raise HTTPException(
+            status_code=409,
+            detail="A data regeneration run is already in progress. Please wait for it to finish.",
+        )
+
+    async with _SIMULATE_LOCK:
+        started = time.monotonic()
+        _SIMULATE_STATE["running"] = True
+        _SIMULATE_STATE["last_error"] = None
+        venv_python = ROOT_DIR / ".venv" / "bin" / "python"
+        python_bin = str(venv_python) if venv_python.is_file() else sys.executable
+
+        steps = [
+            (
+                "generating_data",
+                [python_bin, str(ROOT_DIR / "data" / "generate_data.py"), "--seed", str(seed)],
+            ),
+            (
+                "running_pulsegraph",
+                [python_bin, str(ROOT_DIR / "engine" / "graph.py")],
+            ),
+            (
+                "scoring",
+                [python_bin, str(ROOT_DIR / "engine" / "scorer.py")],
+            ),
+        ]
+
+        try:
+            for stage, cmd in steps:
+                await _run_pipeline_step(stage, cmd)
+
+            bundles, _index, data_source = get_cached_bundles()
+            generated_at_iso = get_dataset_last_modified_iso()
+            high_risk_count = sum(
+                1 for b in bundles if float(b["ring_metrics"]["risk_score"]) >= 0.85
+            )
+            cycle_ring_count = sum(
+                1 for b in bundles if int(b["ring_metrics"]["cycle_count"]) > 0
+            )
+            elapsed_sec = round(time.monotonic() - started, 2)
+
+            _SIMULATE_STATE["seed"] = seed
+            _SIMULATE_STATE["stage"] = "idle"
+            _SIMULATE_STATE["last_run_iso"] = generated_at_iso
+
+            return {
+                "status": "ok",
+                "seed": seed,
+                "data_source": data_source,
+                "generated_at_iso": generated_at_iso,
+                "ring_count": len(bundles),
+                "high_risk_count": high_risk_count,
+                "cycle_ring_count": cycle_ring_count,
+                "elapsed_sec": elapsed_sec,
+            }
+        except Exception as exc:
+            _SIMULATE_STATE["last_error"] = str(exc)
+            _SIMULATE_STATE["stage"] = "error"
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        finally:
+            _SIMULATE_STATE["running"] = False
 
 
 # Serve built frontend bundle when available (enables single-port LAN deployment)

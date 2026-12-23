@@ -229,3 +229,97 @@ def test_spa_path_traversal_is_blocked() -> None:
     # Direct call bypasses HTTP client URL normalization so '..' reaches serve_spa
     response = api_main.serve_spa("../../README.md")
     assert response.path.endswith("index.html")
+
+
+def test_equal_timestamp_tie_breaking_places_origin_first() -> None:
+    """When two accounts share first_seen_iso (e.g., RING_015), sender/origin must be at T+0."""
+    from api.data_loader import build_normalized_ring_bundle
+
+    ring = {
+        "ring_id": "RING_TIE_TEST",
+        "typology": "CYCLE",
+        "community_id": 1,
+        "accounts": ["ACC_01908", "ACC_06804", "ACC_09616"],
+        "banks": ["BANK_A", "BANK_B", "BANK_F"],
+        "edges": [
+            {
+                "tx_id": "TX_1",
+                "timestamp_iso": "2026-11-06T08:22:44Z",
+                "sender_id": "ACC_09616",
+                "sender_bank": "BANK_F",
+                "receiver_id": "ACC_01908",
+                "receiver_bank": "BANK_A",
+                "amount_inr": 417404.35,
+                "rail": "IMPS",
+                "hop_delta_sec": 0,
+            },
+            {
+                "tx_id": "TX_2",
+                "timestamp_iso": "2026-11-06T08:33:44Z",
+                "sender_id": "ACC_01908",
+                "sender_bank": "BANK_A",
+                "receiver_id": "ACC_06804",
+                "receiver_bank": "BANK_B",
+                "amount_inr": 411753.97,
+                "rail": "UPI_P2P",
+                "hop_delta_sec": 660,
+            },
+            {
+                "tx_id": "TX_3",
+                "timestamp_iso": "2026-11-06T08:47:44Z",
+                "sender_id": "ACC_06804",
+                "sender_bank": "BANK_B",
+                "receiver_id": "ACC_09616",
+                "receiver_bank": "BANK_F",
+                "amount_inr": 406180.08,
+                "rail": "NEFT",
+                "hop_delta_sec": 840,
+            },
+        ],
+        "cycle_flags": ["CAUSAL_CYCLE_3HOP:ACC_09616->ACC_01908->ACC_06804->ACC_09616"],
+    }
+    bundle = build_normalized_ring_bundle(ring, {}, {})
+    ordered = [a["account_id"] for a in bundle["accounts"]]
+    assert ordered == ["ACC_09616", "ACC_01908", "ACC_06804"]
+
+
+def test_simulate_status_and_validation() -> None:
+    resp = client.get("/simulate/status")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "seed" in data and "running" in data and "stage" in data
+
+    # Negative seed rejected by query validation
+    assert client.post("/simulate", params={"seed": -1}).status_code == 422
+
+
+def test_simulate_endpoint_runs_pipeline_and_blocks_overlap(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, list[str]]] = []
+
+    async def fake_run_step(stage: str, cmd: list[str]) -> None:
+        calls.append((stage, cmd))
+
+    monkeypatch.setattr(api_main, "_run_pipeline_step", fake_run_step)
+
+    prev_seed = api_main._SIMULATE_STATE["seed"]
+    try:
+        resp = client.post("/simulate", params={"seed": 77})
+        assert resp.status_code == 200
+        payload = resp.json()
+        assert payload["status"] == "ok"
+        assert payload["seed"] == 77
+        assert payload["ring_count"] > 0
+        assert "generated_at_iso" in payload
+        assert [c[0] for c in calls] == ["generating_data", "running_pulsegraph", "scoring"]
+        assert "--seed" in calls[0][1] and "77" in calls[0][1]
+
+        # Simulate lock held -> 409 Conflict
+        class _LockedStub:
+            def locked(self) -> bool:
+                return True
+
+        monkeypatch.setattr(api_main, "_SIMULATE_LOCK", _LockedStub())
+        conflict = client.post("/simulate", params={"seed": 88})
+        assert conflict.status_code == 409
+    finally:
+        api_main._SIMULATE_STATE["seed"] = prev_seed
