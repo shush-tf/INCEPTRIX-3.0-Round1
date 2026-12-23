@@ -513,6 +513,33 @@ def test_non_finite_and_non_positive_amounts_skipped() -> None:
         ) == [], f"Bad amount {bad_amt!r} leaked into detect_sleeper_wakeups"
 
 
+def test_empty_and_self_loop_graphs() -> None:
+    """Empty transaction streams and single-node self-loops must not crash or emit false rings."""
+    assert build_rings_from_transactions([]) == {"rings": []}
+    empty_motifs = detect_all_motifs({}, {}, [])
+    assert all(len(v) == 0 for v in empty_motifs.values())
+
+    base = datetime(2026, 12, 1, 10, 0, 0, tzinfo=timezone.utc)
+    self_txs = [
+        _make_tx("TX_SELF_1", _iso(base, 0), "SELF_A", "SBI", "SELF_A", "SBI", 50.0, "UPI_P2P"),
+        _make_tx("TX_SELF_2", _iso(base, 600), "SELF_A", "SBI", "SELF_A", "SBI", 50000.0, "IMPS"),
+        _make_tx("TX_SELF_3", _iso(base, 1200), "SELF_A", "SBI", "SELF_A", "SBI", 49000.0, "IMPS"),
+    ]
+    g_self = TemporalMultigraph(window_hours=72.0)
+    g_self.add_transactions(self_txs)
+    assert detect_causal_cycles(g_self.out_adj) == []
+    assert detect_scatter_gather(g_self.out_adj, g_self.in_adj) == []
+    assert detect_passthrough_chains(g_self.out_adj, g_self.in_adj) == []
+    assert detect_sleeper_wakeups(
+        g_self.get_active_edges(),
+        accounts={"SELF_A": {"account_id": "SELF_A", "open_date": "2026-09-01"}},
+    ) == []
+    assert build_rings_from_transactions(
+        self_txs,
+        accounts={"SELF_A": {"account_id": "SELF_A", "open_date": "2026-09-01"}},
+    ) == {"rings": []}
+
+
 def main() -> None:
     test_sliding_window_and_parallel_edges()
     print("[PASS] Sliding-window eviction, status filtering, and parallel multi-edge preservation")
@@ -525,6 +552,9 @@ def main() -> None:
 
     test_non_finite_and_non_positive_amounts_skipped()
     print("[PASS] Non-finite and non-positive amounts (NaN, inf, -inf, 0.0, -10.0) skipped cleanly")
+
+    test_empty_and_self_loop_graphs()
+    print("[PASS] Empty graphs and single-node self-loops handled without false cycles or rings")
 
     test_static_anti_slop_bans()
     print("[PASS] Static anti-slop ban scan (engine/graph.py & engine/motifs.py)")

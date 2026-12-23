@@ -873,10 +873,12 @@ def detect_sleeper_wakeups(
     in_by_acc: dict[str, list[tuple[float, float, dict[str, Any]]]] = defaultdict(list)
 
     for edge in edges:
-        ts = _edge_ts(edge)
-        amt = _edge_amount(edge)
         sender = edge["sender_id"]
         receiver = edge["receiver_id"]
+        if sender == receiver:
+            continue
+        ts = _edge_ts(edge)
+        amt = _edge_amount(edge)
         all_times_by_acc[sender].append(ts)
         all_times_by_acc[receiver].append(ts)
         if math.isfinite(amt) and amt > 0:

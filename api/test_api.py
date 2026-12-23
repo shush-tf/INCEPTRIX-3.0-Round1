@@ -226,9 +226,23 @@ def test_alerts_generated_at_iso_uses_dataset_mtime() -> None:
 def test_spa_path_traversal_is_blocked() -> None:
     if not api_main.FRONTEND_DIST.is_dir():
         pytest.skip("frontend/dist not built")
-    # Direct call bypasses HTTP client URL normalization so '..' reaches serve_spa
-    response = api_main.serve_spa("../../README.md")
-    assert response.path.endswith("index.html")
+    # Direct calls test '..' and absolute paths without HTTP client normalization
+    for bad_path in (
+        "../README.md",
+        "../../README.md",
+        "../../etc/passwd",
+        "/etc/passwd",
+        "assets/../../README.md",
+    ):
+        response = api_main.serve_spa(bad_path)
+        assert response.path.endswith("index.html"), f"Path escaped dist: {bad_path} -> {response.path}"
+
+    # HTTP-level checks including URL-encoded %2e%2e%2f
+    for url in ("/%2e%2e%2fREADME.md", "/%2e%2e/%2e%2e/etc/passwd", "/../../etc/passwd"):
+        resp = client.get(url)
+        assert resp.status_code in (200, 404)
+        assert "root:x:0:0" not in resp.text
+        assert "FT-04: MuleGuard" not in resp.text
 
 
 def test_equal_timestamp_tie_breaking_places_origin_first() -> None:
@@ -282,6 +296,42 @@ def test_equal_timestamp_tie_breaking_places_origin_first() -> None:
     ordered = [a["account_id"] for a in bundle["accounts"]]
     assert ordered == ["ACC_09616", "ACC_01908", "ACC_06804"]
 
+    # Also verify Origin -> Relay -> Sink tie-breaking when all 3 share an identical timestamp
+    sg_ring = {
+        "ring_id": "RING_SG_TIE_TEST",
+        "typology": "SCATTER_GATHER",
+        "community_id": 2,
+        "accounts": ["ACC_AAA", "ACC_BBB", "ACC_ZZZ"],
+        "banks": ["BANK_A", "BANK_B", "BANK_C"],
+        "edges": [
+            {
+                "tx_id": "SG_1",
+                "timestamp_iso": "2026-11-06T08:22:44Z",
+                "sender_id": "ACC_ZZZ",
+                "sender_bank": "BANK_C",
+                "receiver_id": "ACC_BBB",
+                "receiver_bank": "BANK_B",
+                "amount_inr": 50000.0,
+                "rail": "IMPS",
+                "hop_delta_sec": 0,
+            },
+            {
+                "tx_id": "SG_2",
+                "timestamp_iso": "2026-11-06T08:22:44Z",
+                "sender_id": "ACC_BBB",
+                "sender_bank": "BANK_B",
+                "receiver_id": "ACC_AAA",
+                "receiver_bank": "BANK_A",
+                "amount_inr": 49000.0,
+                "rail": "IMPS",
+                "hop_delta_sec": 0,
+            },
+        ],
+        "cycle_flags": [],
+    }
+    sg_bundle = build_normalized_ring_bundle(sg_ring, {}, {})
+    assert [a["account_id"] for a in sg_bundle["accounts"]] == ["ACC_ZZZ", "ACC_BBB", "ACC_AAA"]
+
 
 def test_simulate_status_and_validation() -> None:
     resp = client.get("/simulate/status")
@@ -289,8 +339,11 @@ def test_simulate_status_and_validation() -> None:
     data = resp.json()
     assert "seed" in data and "running" in data and "stage" in data
 
-    # Negative seed rejected by query validation
+    # Negative, non-integer, and out-of-range seeds rejected cleanly
     assert client.post("/simulate", params={"seed": -1}).status_code == 422
+    assert client.post("/simulate", params={"seed": "abc"}).status_code == 422
+    assert client.post("/simulate", params={"seed": 9_999_999_999}).status_code == 422
+    assert client.get("/export/NON_EXISTENT_RING_99999").status_code == 404
 
 
 def test_simulate_endpoint_runs_pipeline_and_blocks_overlap(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -252,11 +252,14 @@ def personalized_pagerank(tx: pd.DataFrame, seed_accounts: Set[str], t_now: Opti
     exposure_v = sum_k a^k (M^k v)_v  (1-hop dedicated mule ~ alpha, then decays).
     M is row-substochastic, so power iteration converges even with cycles.
     """
+    if tx.empty or not seed_accounts:
+        return {}
+    amt = pd.to_numeric(tx["amount_inr"], errors="coerce").to_numpy(dtype=float)
     d = tx[(tx["status"] == "COMPLETED") & (tx["sender_id"] != tx["receiver_id"])
-           & np.isfinite(tx["amount_inr"]) & (tx["amount_inr"] > 0)]
+           & np.isfinite(amt) & (amt > 0)]
     if exclude_receivers:
         d = d[~d["receiver_id"].isin(exclude_receivers)]
-    if d.empty or not seed_accounts:
+    if d.empty:
         return {}
     t_now = int(d["t"].max()) if t_now is None else t_now
     ids = pd.Index(pd.unique(np.concatenate([d["sender_id"].to_numpy(), d["receiver_id"].to_numpy()])))

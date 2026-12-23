@@ -2,9 +2,15 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import sys
 
 import pandas as pd
 import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from engine import scorer
 
@@ -379,3 +385,55 @@ def test_propagation_skips_non_finite_and_non_positive_amounts():
     ppr = prop.personalized_pagerank(tx, seed_accounts={"S1"})
     assert "R1" not in ppr
     assert "R2" in ppr and math.isfinite(ppr["R2"]) and ppr["R2"] > 0.0
+
+
+def test_empty_and_single_node_propagation_and_scoring():
+    """Empty transaction DataFrames and self-loop single-node graphs must not crash propagation or scorer."""
+    from engine import propagation as prop
+
+    empty_tx = pd.DataFrame(
+        columns=[
+            "tx_id",
+            "timestamp_iso",
+            "sender_id",
+            "sender_bank",
+            "receiver_id",
+            "receiver_bank",
+            "amount_inr",
+            "rail",
+            "status",
+            "t",
+        ]
+    )
+    empty_acc = pd.DataFrame(columns=["account_id"])
+
+    assert prop.trace_taint(empty_tx, set(), {})["accounts"] == {}
+    assert prop.personalized_pagerank(empty_tx, {"ACC_1"}) == {}
+    assert prop.run_propagation([], empty_tx, empty_acc)["ppr"] == {}
+    assert scorer.score_all([], empty_tx, empty_acc, None) == {
+        "account_scores": {},
+        "ring_scores": {},
+    }
+
+    self_tx = pd.DataFrame(
+        [
+            {
+                "tx_id": "SL1",
+                "timestamp_iso": "2026-12-01T10:00:00Z",
+                "sender_id": "SELF_A",
+                "sender_bank": "BANK_A",
+                "receiver_id": "SELF_A",
+                "receiver_bank": "BANK_A",
+                "amount_inr": 50000.0,
+                "rail": "IMPS",
+                "status": "COMPLETED",
+                "t": BASE_EPOCH,
+            }
+        ]
+    )
+    assert prop.trace_taint(self_tx, {"SL1"}, {})["accounts"] == {}
+    assert prop.personalized_pagerank(self_tx, {"SELF_A"}) == {}
+    assert scorer.score_all([], self_tx, empty_acc, None) == {
+        "account_scores": {},
+        "ring_scores": {},
+    }
