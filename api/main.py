@@ -22,9 +22,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 try:
-    from api.data_loader import get_cached_bundles
+    from api.data_loader import get_cached_bundles, get_dataset_last_modified_iso
 except ImportError:
-    from data_loader import get_cached_bundles
+    from data_loader import get_cached_bundles, get_dataset_last_modified_iso
 
 API_DIR = Path(__file__).resolve().parent
 ROOT_DIR = API_DIR.parent
@@ -145,13 +145,14 @@ def get_alerts(
         )
 
     alerts.sort(key=lambda item: (-float(item["risk_score"]), str(item["ring_id"])))
+    total_matched = len(alerts)
     if limit is not None:
         alerts = alerts[:limit]
 
     return {
         "data_source": data_source,
-        "generated_at_iso": datetime.now(timezone.utc).isoformat(),
-        "total_rings": len(alerts),
+        "generated_at_iso": get_dataset_last_modified_iso(),
+        "total_rings": total_matched,
         "alerts": alerts,
     }
 
@@ -467,13 +468,22 @@ def export_ring(ring_id: str) -> Dict[str, Any]:
 
 # Serve built frontend bundle when available (enables single-port LAN deployment)
 if FRONTEND_DIST.is_dir():
+    _FRONTEND_DIST_RESOLVED = FRONTEND_DIST.resolve()
     assets_dir = FRONTEND_DIST / "assets"
     if assets_dir.is_dir():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 
     @app.get("/{full_path:path}")
     def serve_spa(full_path: str) -> FileResponse:
-        candidate = FRONTEND_DIST / full_path
-        if full_path and candidate.is_file():
-            return FileResponse(str(candidate))
+        if full_path:
+            try:
+                candidate = (FRONTEND_DIST / full_path).resolve()
+            except (OSError, ValueError):
+                candidate = None
+            if (
+                candidate is not None
+                and candidate.is_relative_to(_FRONTEND_DIST_RESOLVED)
+                and candidate.is_file()
+            ):
+                return FileResponse(str(candidate))
         return FileResponse(str(FRONTEND_DIST / "index.html"))

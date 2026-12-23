@@ -68,7 +68,7 @@ def test_alerts_limit_filter() -> None:
     data = resp.json()
     expected_len = min(5, len(full))
     assert len(data["alerts"]) == expected_len
-    assert data["total_rings"] == expected_len
+    assert data["total_rings"] == len(full)
     assert [a["ring_id"] for a in data["alerts"]] == [a["ring_id"] for a in full[:expected_len]]
 
 
@@ -215,3 +215,17 @@ def test_direct_python_call_get_ring_without_silo_bank_regression_c3() -> None:
     assert result["silo_context"]["active"] is False
     assert result["silo_context"]["silo_bank"] is None
     assert len(result["edges"]) == result["silo_context"]["total_edges"]
+
+
+def test_alerts_generated_at_iso_uses_dataset_mtime() -> None:
+    first = _get_alerts_payload()["generated_at_iso"]
+    second = _get_alerts_payload()["generated_at_iso"]
+    assert first == second
+
+
+def test_spa_path_traversal_is_blocked() -> None:
+    if not api_main.FRONTEND_DIST.is_dir():
+        pytest.skip("frontend/dist not built")
+    # Direct call bypasses HTTP client URL normalization so '..' reaches serve_spa
+    response = api_main.serve_spa("../../README.md")
+    assert response.path.endswith("index.html")

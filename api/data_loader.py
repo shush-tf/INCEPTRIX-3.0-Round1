@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import median
@@ -42,9 +43,12 @@ ACTION_BAND_ALIASES: Dict[str, str] = {
 
 _CYCLE_STRING_RE = re.compile(r"^(?P<label>[A-Z0-9_]+)\s*:\s*(?P<path>.+)$")
 
-# Cache keyed by (data_source, rings_mtime_ns, rings_size, scores_mtime_ns, scores_size)
-_BUNDLE_CACHE: Dict[Tuple[str, int, int, int, int], List[Dict[str, Any]]] = {}
-_BUNDLE_INDEX: Dict[Tuple[str, int, int, int, int], Dict[str, Dict[str, Any]]] = {}
+# Thread-safe atomic cache keyed by (data_source, rings_mtime_ns, rings_size, scores_mtime_ns, scores_size)
+_CACHE_LOCK = threading.Lock()
+_BUNDLE_CACHE: Dict[
+    Tuple[str, int, int, int, int],
+    Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]],
+] = {}
 
 
 def _read_json(path: Path) -> Any:
@@ -630,16 +634,25 @@ def build_normalized_ring_bundle(
     }
 
 
+def get_dataset_last_modified_iso() -> str:
+    """Return UTC ISO-8601 timestamp of the latest mtime across active dataset files."""
+    rings_path, scores_path, _data_source = _select_dataset_paths()
+    latest_mtime_ns = max(rings_path.stat().st_mtime_ns, scores_path.stat().st_mtime_ns)
+    return datetime.fromtimestamp(latest_mtime_ns / 1_000_000_000, tz=timezone.utc).isoformat()
+
+
 def get_cached_bundles() -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]], str]:
-    """Load and cache all normalized ring bundles, auto-invalidating if files change."""
+    """Load and cache all normalized ring bundles atomically, invalidating on file changes."""
     rings_path, scores_path, data_source = _select_dataset_paths()
     r_mtime, r_size = _file_sig(rings_path)
     s_mtime, s_size = _file_sig(scores_path)
     cache_key = (data_source, r_mtime, r_size, s_mtime, s_size)
 
-    cached = _BUNDLE_CACHE.get(cache_key)
-    if cached is not None:
-        return cached, _BUNDLE_INDEX[cache_key], data_source
+    with _CACHE_LOCK:
+        cached = _BUNDLE_CACHE.get(cache_key)
+        if cached is not None:
+            bundles, index = cached
+            return bundles, index, data_source
 
     rings_list = _extract_rings_list(_read_json(rings_path))
     scores_doc = _read_json(scores_path)
@@ -655,8 +668,7 @@ def get_cached_bundles() -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]
         bundles.append(bundle)
         index[rid] = bundle
 
-    _BUNDLE_CACHE.clear()
-    _BUNDLE_INDEX.clear()
-    _BUNDLE_CACHE[cache_key] = bundles
-    _BUNDLE_INDEX[cache_key] = index
+    with _CACHE_LOCK:
+        _BUNDLE_CACHE.clear()
+        _BUNDLE_CACHE[cache_key] = (bundles, index)
     return bundles, index, data_source
