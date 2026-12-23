@@ -490,6 +490,29 @@ def test_negative_precision_guardrails() -> None:
     ), f"Non-dormant account leaked into SLEEPER_DRAIN ring: {act_out['rings']}"
 
 
+def test_non_finite_and_non_positive_amounts_skipped() -> None:
+    """NaN, inf, -inf, 0.0, and -10.0 amounts must be skipped cleanly across all motif detectors."""
+    base = datetime(2026, 12, 1, 10, 0, 0, tzinfo=timezone.utc)
+    bad_amounts = [float("nan"), float("inf"), float("-inf"), 0.0, -10.0]
+
+    for idx, bad_amt in enumerate(bad_amounts):
+        # 3-hop cycle with a bad amount must never produce a causal cycle
+        cyc_txs = [
+            _make_tx(f"TX_BAD_C1_{idx}", _iso(base, 0), "BC_A", "HDFC", "BC_B", "SBI", bad_amt),
+            _make_tx(f"TX_BAD_C2_{idx}", _iso(base, 600), "BC_B", "SBI", "BC_C", "AXIS", bad_amt),
+            _make_tx(f"TX_BAD_C3_{idx}", _iso(base, 1200), "BC_C", "AXIS", "BC_A", "HDFC", bad_amt),
+        ]
+        g = TemporalMultigraph(window_hours=72.0)
+        g.add_transactions(cyc_txs)
+        assert detect_causal_cycles(g.out_adj) == [], f"Bad amount {bad_amt!r} leaked into detect_causal_cycles"
+        assert detect_scatter_gather(g.out_adj, g.in_adj) == [], f"Bad amount {bad_amt!r} leaked into detect_scatter_gather"
+        assert detect_passthrough_chains(g.out_adj, g.in_adj) == [], f"Bad amount {bad_amt!r} leaked into detect_passthrough_chains"
+        assert detect_sleeper_wakeups(
+            g.get_active_edges(),
+            accounts={"BC_A": {"account_id": "BC_A", "open_date": "2026-09-01"}},
+        ) == [], f"Bad amount {bad_amt!r} leaked into detect_sleeper_wakeups"
+
+
 def main() -> None:
     test_sliding_window_and_parallel_edges()
     print("[PASS] Sliding-window eviction, status filtering, and parallel multi-edge preservation")
@@ -499,6 +522,9 @@ def main() -> None:
 
     test_negative_precision_guardrails()
     print("[PASS] Negative precision guardrails (benign 2-in/2-out GS & non-dormant telemetry-only sleeper)")
+
+    test_non_finite_and_non_positive_amounts_skipped()
+    print("[PASS] Non-finite and non-positive amounts (NaN, inf, -inf, 0.0, -10.0) skipped cleanly")
 
     test_static_anti_slop_bans()
     print("[PASS] Static anti-slop ban scan (engine/graph.py & engine/motifs.py)")

@@ -6,6 +6,7 @@ multigraph edge dictionaries without third-party graph dependencies.
 
 from __future__ import annotations
 
+import math
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -229,7 +230,8 @@ def detect_causal_cycles(
             v = edge["receiver_id"]
             if v == u or total_deg.get(v, 0) > hub_degree_cap:
                 continue
-            if _edge_amount(edge) <= 0:
+            amt = _edge_amount(edge)
+            if not math.isfinite(amt) or amt <= 0:
                 continue
             kept.append(edge)
             filtered_nodes.add(u)
@@ -439,6 +441,7 @@ def detect_scatter_gather(
             for e in raw_in
             if e["sender_id"] in allowed_nodes
             and e["sender_id"] != mid
+            and math.isfinite(_edge_amount(e))
             and _edge_amount(e) > 0
         ]
         out_edges = [
@@ -446,6 +449,7 @@ def detect_scatter_gather(
             for e in raw_out
             if e["receiver_id"] in allowed_nodes
             and e["receiver_id"] != mid
+            and math.isfinite(_edge_amount(e))
             and _edge_amount(e) > 0
         ]
         if not in_edges or not out_edges:
@@ -548,7 +552,7 @@ def detect_scatter_gather(
 
             total_in = sum(ev[2] for ev in valid_in)
             total_out = sum(ev[2] for ev in valid_out)
-            if total_in <= 0:
+            if not math.isfinite(total_in) or total_in <= 0:
                 continue
             ratio = total_out / total_in
             if ratio < min_conservation_ratio or ratio > max_conservation_ratio:
@@ -678,6 +682,7 @@ def detect_passthrough_chains(
             for e in out_adj.get(u, ())
             if e["receiver_id"] in allowed
             and e["receiver_id"] != u
+            and math.isfinite(_edge_amount(e))
             and _edge_amount(e) >= min_amount_inr
             and _edge_amount(e) > 0
         ]
@@ -694,6 +699,7 @@ def detect_passthrough_chains(
             for e in in_adj.get(v, ())
             if e["sender_id"] in allowed
             and e["sender_id"] != v
+            and math.isfinite(_edge_amount(e))
             and _edge_amount(e) >= min_amount_inr
             and _edge_amount(e) > 0
         ]
@@ -873,7 +879,7 @@ def detect_sleeper_wakeups(
         receiver = edge["receiver_id"]
         all_times_by_acc[sender].append(ts)
         all_times_by_acc[receiver].append(ts)
-        if amt > 0:
+        if math.isfinite(amt) and amt > 0:
             out_by_acc[sender].append((ts, amt, edge))
             in_by_acc[receiver].append((ts, amt, edge))
 

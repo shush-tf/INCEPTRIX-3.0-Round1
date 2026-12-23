@@ -29,6 +29,7 @@ ASSUMPTIONS (documented because the ledger has no balance column)
 from __future__ import annotations
 
 import json
+import math
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Dict, List, Optional, Set
@@ -98,7 +99,8 @@ def opening_balances(accounts: Optional[pd.DataFrame]) -> Dict[str, float]:
         inc = pd.Series(np.nan, index=accounts.index)
     for acct, v in zip(accounts["account_id"], inc):
         ob[acct] = (float(v) * OPENING_BALANCE_MONTHS_OF_INCOME
-                    if pd.notna(v) and v > 0 else DEFAULT_OPENING_BALANCE_INR)
+                    if pd.notna(v) and math.isfinite(float(v)) and v > 0
+                    else DEFAULT_OPENING_BALANCE_INR)
     return ob
 
 
@@ -177,7 +179,7 @@ def trace_taint(tx: pd.DataFrame, seed_tx_ids: Set[str], opening: Dict[str, floa
 
     for txid, s, r, a in zip(d["tx_id"].tolist(), d["sender_id"].tolist(),
                              d["receiver_id"].tolist(), d["amount_inr"].tolist()):
-        if a <= 0 or s == r:
+        if not math.isfinite(a) or a <= 0 or s == r:
             continue
         if s not in bal:
             init(s)
@@ -251,7 +253,7 @@ def personalized_pagerank(tx: pd.DataFrame, seed_accounts: Set[str], t_now: Opti
     M is row-substochastic, so power iteration converges even with cycles.
     """
     d = tx[(tx["status"] == "COMPLETED") & (tx["sender_id"] != tx["receiver_id"])
-           & (tx["amount_inr"] > 0)]
+           & np.isfinite(tx["amount_inr"]) & (tx["amount_inr"] > 0)]
     if exclude_receivers:
         d = d[~d["receiver_id"].isin(exclude_receivers)]
     if d.empty or not seed_accounts:

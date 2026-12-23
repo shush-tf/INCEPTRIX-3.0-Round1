@@ -346,3 +346,36 @@ def test_payroll_guardrail_only_triggers_on_high_fanout_not_retail_salary():
     adj_p, notes_p = scorer.guardrails(f_corp_payroll, 0.80, scorer.signal_probs(f_corp_payroll), {"roles": ["SOURCE"], "typologies": ["SCATTER_GATHER"]})
     assert any("payroll-like" in n.lower() for n in notes_p)
     assert adj_p == pytest.approx(0.80 * 0.3)
+
+
+def test_propagation_skips_non_finite_and_non_positive_amounts():
+    """NaN, inf, -inf, 0.0, and -10.0 amounts must be skipped cleanly in trace_taint and PPR."""
+    import math
+    from engine import propagation as prop
+
+    tx = pd.DataFrame(
+        [
+            {"tx_id": "TX_NAN", "sender_id": "S1", "receiver_id": "R1", "amount_inr": float("nan"), "status": "COMPLETED", "t": 1000},
+            {"tx_id": "TX_INF", "sender_id": "S1", "receiver_id": "R1", "amount_inr": float("inf"), "status": "COMPLETED", "t": 1001},
+            {"tx_id": "TX_NINF", "sender_id": "S1", "receiver_id": "R1", "amount_inr": float("-inf"), "status": "COMPLETED", "t": 1002},
+            {"tx_id": "TX_ZERO", "sender_id": "S1", "receiver_id": "R1", "amount_inr": 0.0, "status": "COMPLETED", "t": 1003},
+            {"tx_id": "TX_NEG", "sender_id": "S1", "receiver_id": "R1", "amount_inr": -10.0, "status": "COMPLETED", "t": 1004},
+            {"tx_id": "TX_OK", "sender_id": "S1", "receiver_id": "R2", "amount_inr": 50000.0, "status": "COMPLETED", "t": 1005},
+        ]
+    )
+
+    taint = prop.trace_taint(
+        tx,
+        seed_tx_ids={"TX_NAN", "TX_INF", "TX_NINF", "TX_ZERO", "TX_NEG", "TX_OK"},
+        opening={"S1": 20000.0, "R1": 20000.0, "R2": 20000.0},
+    )
+    for bad_id in ("TX_NAN", "TX_INF", "TX_NINF", "TX_ZERO", "TX_NEG"):
+        assert bad_id not in taint["edge_taint"], f"{bad_id} should have been skipped"
+    assert "R1" not in taint["accounts"]
+    assert "R2" in taint["accounts"]
+    assert math.isfinite(taint["accounts"]["R2"]["peak_haircut_inr"])
+    assert taint["accounts"]["R2"]["peak_haircut_inr"] == pytest.approx(50000.0)
+
+    ppr = prop.personalized_pagerank(tx, seed_accounts={"S1"})
+    assert "R1" not in ppr
+    assert "R2" in ppr and math.isfinite(ppr["R2"]) and ppr["R2"] > 0.0
