@@ -19,13 +19,12 @@ We are building a defensible, analyst-first 4-layer pipeline instead of a generi
 - DO NOT report raw accuracy as an evaluation metric (severe class imbalance makes it meaningless).
 
 ## Team Ownership & Data Flow
-`Arnav (data/)` -> `Aayush (engine/graph.py, motifs.py)` -> `Karthik (engine/propagation.py, scorer.py)` -> `Vincent (api/, frontend/)` | `Devansh (docs/)` | `Arnav (eval/)`
+`Arnav (data/)` -> `Aayush (engine/graph.py, motifs.py)` -> `Karthik (engine/propagation.py, scorer.py)` -> `Kaniesha (api/, frontend/, docs/)` | `Arnav (eval/)`
 
 - **Arnav Verma**: `data/generate_data.py`, `eval/scorecard.py`
 - **Aayush Jha**: `engine/graph.py`, `engine/motifs.py`
 - **Karthik Maurya**: `engine/propagation.py`, `engine/scorer.py`
-- **Vincent D'Souza**: `api/`, `frontend/`
-- **Devansh**: `docs/`, presentation slides, demo script
+- **Kaniesha Vaidya**: `api/`, `frontend/`, `docs/`, presentation slides, demo script
 
 ## Shared File Formats
 - `data/transactions.csv`: `tx_id,timestamp_iso,sender_id,sender_bank,receiver_id,receiver_bank,amount_inr,rail,status`
@@ -36,5 +35,5 @@ We are building a defensible, analyst-first 4-layer pipeline instead of a generi
 - `data/telemetry.csv`: `tx_id,device_hash,ip_hash,ip_country,is_new_beneficiary,session_rat_flag`
 - `data/ground_truth.csv` (**ISOLATED — `eval/` ONLY**): `entity_id,tx_id,is_laundering,ring_id,role,typology,decoy_archetype,difficulty_tier`
   - `role`: `VICTIM | LAYER1_MULE | LAYER2_SMURF | CONSOLIDATOR | CASHOUT | BENIGN | DECOY`
-- `data/out_rings.json`: Produced by Aayush, read by Karthik & Vincent.
-- `data/out_scores.json`: Produced by Karthik, read by Vincent & Arnav's `eval/scorecard.py`.
+- `data/out_rings.json`: Produced by Aayush, read by Karthik & Kaniesha.
+- `data/out_scores.json`: Produced by Karthik, read by Kaniesha & Arnav's `eval/scorecard.py`.

@@ -1,8 +1,8 @@
-# FT-04: MuleGuard — AI-Based Detection of Money-Mule & Layered Transaction Networks
+# MuleGuard — AI-Based Detection of Money-Mule & Layered Transaction Networks
 
 Modern Indian fast-payment rails (UPI, IMPS, NEFT) allow organized fraud rings to fragment stolen proceeds across dozens of mule accounts and multiple banks within minutes. **Static single-edge graphs** collapse parallel smurfing transfers and produce impossible backward-in-time loops; **single-bank silos** only see one isolated hop of a cross-bank chain; and **naive account-wide freezes** ("Poison" tainting) lock up innocent college canteens, small merchants, corporate payroll hubs, and family poolers who merely receive a single tainted payment.
 
-**MuleGuard** solves FT-04 with a strictly causal, explainable, 4-stage pipeline — **PulseGraph → FlowTrace → ClearScore → RelayDesk** — that detects multi-hop temporal mule rings across banks, quantifies the exact defensible tainted rupee ceiling via Haircut & FIFO accounting, explains every alert to human analysts with feature attributions and chronological bank swimlanes, and recommends **Targeted Liens** instead of blind freezes.
+**MuleGuard** is a strictly causal, explainable, 4-stage pipeline — **PulseGraph → FlowTrace → ClearScore → RelayDesk** — built for **FT-04** to detect multi-hop temporal mule rings across banks, quantify the exact defensible tainted rupee ceiling via Haircut & FIFO accounting, explain every alert to human analysts with feature attributions and chronological bank swimlanes, and recommend **Targeted Liens** instead of blind freezes.
 
 ---
 
@@ -139,8 +139,8 @@ Pure Python 3 standard-library temporal graph engine (zero third-party runtime d
    - Action bands: `MONITOR` (`0.40–0.65`), `CONTEXTUAL_MFA` (`0.65–0.85`), `TARGETED_LIEN` (`>= 0.85`, human-in-the-loop recommendation — never an automated freeze).
 
 ### Stage 4 — RelayDesk (`api/main.py`, `frontend/`)
-- **FastAPI Backend (`api/main.py`, `api/data_loader.py`):** Loads live `data/out_rings.json` + `data/out_scores.json` with mtime-aware caching (falling back to bundled `api/mock_*.json` only if live outputs are missing). Exposes filtered/sorted `/alerts`, full & siloed `/ring/{ring_id}`, and 5W+H SHA-256 evidence `/export/{ring_id}`.
-- **Analyst Workstation (`frontend/`):** React 19 + TypeScript + Vite + Tailwind v4 workstation featuring the ranked **Alert Triage Queue**, **Horizontal Bank Swimlanes** (chronological left-to-right per bank, plus interactive 3D axonometric view), **Fund-Flow Waterfall**, **SHAP Attribution Panel**, **Targeted Lien Calculator**, **Single-Bank Silo Mode** toggle (demonstrating what one bank misses vs. the consortium view), and **STR/SAR Evidence Export**.
+- **FastAPI Backend (`api/main.py`, `api/data_loader.py`):** Loads live `data/out_rings.json` + `data/out_scores.json` with a thread-safe atomic mtime-aware bundle cache (falling back to bundled `api/mock_*.json` only if live outputs are missing), dataset `mtime` for `generated_at_iso`, true pre-limit `total_rings`, and SPA path-traversal protection (`is_relative_to`). Exposes filtered/sorted `/alerts`, full & siloed `/ring/{ring_id}`, `GET /simulate/status` & `POST /simulate?seed=<int>` (async lock with `409` overlap guard), and 5W+H SHA-256 evidence `/export/{ring_id}`.
+- **Analyst Workstation (`frontend/`):** React 19 + TypeScript + Vite + Tailwind v4 workstation featuring the ranked **Alert Triage Queue**, **Horizontal Bank Swimlanes** (chronological left-to-right per bank with role/flow tie-breaking, opaque offset cycle-arc pills, plus interactive 3D axonometric view), **Fund-Flow Waterfall**, **SHAP Attribution Panel**, **Targeted Lien Calculator**, **Single-Bank Silo Mode** toggle (demonstrating what one bank misses vs. the consortium view), **Seed Regeneration** popover, and **STR/SAR Evidence Export**.
 
 ### Why We Rejected Naive Approaches
 
@@ -340,5 +340,4 @@ cd frontend && npm run typecheck && npm run build
 - **Arnav Verma** — Synthetic Interbank Dataset & Isolated Evaluation Scorecard (`data/generate_data.py`, `eval/scorecard.py`)
 - **Aayush Jha** — **PulseGraph**: Sliding-Window Temporal Multigraph, Tarjan SCC & Causal Motif Engine (`engine/graph.py`, `engine/motifs.py`, `engine/test_motifs.py`)
 - **Karthik Maurya** — **FlowTrace & ClearScore**: Volume-Normalized PPR, Haircut/FIFO Taint Tracing & Explainable Causal Scorer (`engine/propagation.py`, `engine/scorer.py`)
-- **Vincent D'Souza** — **RelayDesk**: FastAPI Forensic Ledger Service & Multi-Bank Analyst Workstation (`api/`, `frontend/`)
-- **Devansh** — Presentation, Storytelling & Demo Script (`docs/`)
+- **Kaniesha Vaidya** — **RelayDesk**: FastAPI Forensic Ledger Service, Multi-Bank Analyst Workstation & Presentation (`api/`, `frontend/`, `docs/`)

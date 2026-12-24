@@ -179,7 +179,7 @@ export function TelemetryHeader({
               <Shield className="h-4 w-4" strokeWidth={2} />
             </span>
             <span className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:text-[15px]">
-              FT-04 Forensic Ledger
+              MuleGuard
             </span>
           </button>
 
